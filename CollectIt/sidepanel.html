@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CollectIt — asset gallery</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <canvas id="petals" aria-hidden="true"></canvas>
+
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="mark" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i><b></b>
+          </span>
+          <div class="brand-text">
+            <strong>CollectIt</strong>
+            <span>local asset harvest</span>
+          </div>
+        </div>
+
+        <div class="page-chip" id="pageChip" title="No page collected yet">
+          <span class="chip-dot" aria-hidden="true"></span>
+          <span class="chip-title" id="chipTitle">Waiting for a page</span>
+          <span class="chip-host" id="chipHost">—</span>
+        </div>
+
+        <div class="top-actions">
+          <span class="status" id="status">idle</span>
+          <button class="btn btn-primary" id="collectBtn">
+            <span class="btn-glyph" aria-hidden="true">✿</span>
+            <span id="collectLabel">Collect page</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <nav class="rail" aria-label="Asset groups">
+          <div class="rail-label">library</div>
+          <button class="rail-item is-active" data-view="all">
+            <span class="rail-glyph">◈</span><span>All assets</span><em data-count="all">0</em>
+          </button>
+          <button class="rail-item" data-view="design">
+            <span class="rail-glyph">✎</span><span>Design system</span><em data-count="design">0</em>
+          </button>
+          <button class="rail-item" data-view="images">
+            <span class="rail-glyph">▣</span><span>Images</span><em data-count="images">0</em>
+          </button>
+          <button class="rail-item" data-view="fonts">
+            <span class="rail-glyph">Aa</span><span>Fonts</span><em data-count="fonts">0</em>
+          </button>
+          <button class="rail-item" data-view="videos">
+            <span class="rail-glyph">▶</span><span>Video</span><em data-count="videos">0</em>
+          </button>
+          <button class="rail-item" data-view="audio">
+            <span class="rail-glyph">♪</span><span>Audio</span><em data-count="audio">0</em>
+          </button>
+          <button class="rail-item" data-view="models">
+            <span class="rail-glyph">◫</span><span>3D assets</span><em data-count="models">0</em>
+          </button>
+          <button class="rail-item" data-view="links">
+            <span class="rail-glyph">↗</span><span>Links</span><em data-count="links">0</em>
+          </button>
+
+          <div class="rail-foot">
+            <p>Nothing is uploaded. Nothing is stored outside your browser.</p>
+            <span class="pill">no database</span>
+          </div>
+        </nav>
+
+        <main class="stage">
+          <section class="hero" id="hero">
+            <div class="hero-bloom" aria-hidden="true">
+              <i></i><i></i><i></i><i></i><i></i><b></b>
+            </div>
+            <p class="eyebrow">current tab → tidy folder</p>
+            <h1>Collect every asset.<br />Keep the ones you love.</h1>
+            <p class="hero-copy">
+              Images, fonts, colours, video, audio, 3D models and links — gathered into a Drive-style
+              gallery. Zip everything, zip a selection, or take a <code>DESIGN.md</code>.
+            </p>
+            <button class="btn btn-primary btn-lg" id="heroCollect">
+              <span class="btn-glyph" aria-hidden="true">✿</span> Collect this page
+            </button>
+            <div class="chips">
+              <span class="pill">100% local</span>
+              <span class="pill">no sign-in</span>
+              <span class="pill">zip or pick</span>
+            </div>
+            <p class="hint" id="heroHint">Works on normal web pages. Chrome internal pages can’t be read.</p>
+          </section>
+
+          <section class="results" id="results" hidden>
+            <div class="stats" id="stats"></div>
+
+            <div class="toolbar">
+              <div class="search">
+                <span aria-hidden="true">⌕</span>
+                <input id="search" type="search" placeholder="Filter assets by name, type or url…" />
+              </div>
+              <div class="toolbar-actions">
+                <button class="btn btn-ghost" id="selectVisible">Select shown</button>
+                <button class="btn btn-ghost" id="clearSel">Clear</button>
+                <button class="btn btn-ghost" id="designBtn">DESIGN.md</button>
+                <button class="btn btn-quiet" id="zipSelected">Zip selected <em id="selCount">0</em></button>
+                <button class="btn btn-primary" id="zipAll">Zip everything</button>
+              </div>
+            </div>
+
+            <div class="view-head" id="viewHead"></div>
+            <div id="gallery" class="gallery-host"></div>
+          </section>
+        </main>
+      </div>
+
+      <footer class="statusbar">
+        <span id="statusLeft">no page collected</span>
+        <span id="statusRight">ready</span>
+      </footer>
+    </div>
+
+    <div class="progress" id="progress" hidden>
+      <div class="progress-card">
+        <div class="progress-top">
+          <strong id="progressLabel">Packing…</strong>
+          <span id="progressCount">0 / 0</span>
+        </div>
+        <div class="progress-track"><i id="progressBar"></i></div>
+        <p class="hint">Fetching files inside your browser. Large videos take a moment.</p>
+      </div>
+    </div>
+
+    <div class="lightbox" id="lightbox" hidden>
+      <div class="lightbox-card" role="dialog" aria-modal="true" aria-label="Asset preview">
+        <button class="lightbox-close" id="lightboxClose" aria-label="Close preview">×</button>
+        <div class="lightbox-preview" id="lightboxPreview"></div>
+        <div class="lightbox-meta">
+          <strong id="lightboxName">asset</strong>
+          <code id="lightboxUrl"></code>
+          <div class="lightbox-actions">
+            <button class="btn btn-ghost" id="lightboxCopy">Copy URL</button>
+            <button class="btn btn-primary" id="lightboxDownload">Download file</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" hidden></div>
+
+    <script src="collector.js"></script>
+    <script src="zipper.js"></script>
+    <script src="blossom.js"></script>
+    <script src="sidepanel.js"></script>
+  </body>
+</html>
