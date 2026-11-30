@@ -9,6 +9,7 @@ its own detailed README covering install steps, settings, usage, limits, and tro
 | --- | --- | --- |
 | SummarizeBuddy | [`SummarizeBuddy/`](SummarizeBuddy/README.md) | Summarizes the page you are reading and lets you chat about it with your own AI provider key. |
 | TrackTab | [`TrackTab/`](TrackTab/README.md) | Tracks what you do in the browser: per tab uptime, active time, resources, sites, sessions, and system stats. |
+| CollectIt | [`CollectIt/`](CollectIt/README.md) | Collects every image, font, colour, video, 3D asset, and link from the current page into a downloadable gallery. |
 
 Use this file to find a project. Open the project's own README for full detail.
 
@@ -23,17 +24,20 @@ ReadAssistent/
 ├── SummarizeBuddy/       # AI page summarizer side panel extension
 │   ├── README.md         # detailed setup and usage guide
 │   └── manifest.json ... # extension source
-└── TrackTab/             # browser activity tracker and dashboard extension
-    ├── README.md         # detailed setup and metric guide
+├── TrackTab/             # browser activity tracker and dashboard extension
+│   ├── README.md         # detailed setup and metric guide
+│   └── manifest.json ... # extension source
+└── CollectIt/            # page asset collector with a downloadable gallery
+    ├── README.md         # detailed usage and export guide
     └── manifest.json ... # extension source
 ```
 
 ## Install an extension
 
-Both extensions install the same way:
+All extensions install the same way:
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and select the extension folder (`SummarizeBuddy` or `TrackTab`).
+2. Click **Load unpacked** and select the extension folder (`SummarizeBuddy`, `TrackTab`, or `CollectIt`).
 3. Pin the extension to the toolbar.
 4. Follow that folder's README to finish setup.
 
@@ -55,3 +59,4 @@ falls back to browser storage with manual backup and restore. See
 - Requests go directly from your browser to the provider you configure. There is no intermediary
   server.
 - TrackTab keeps all tracking data on your device and makes no network requests.
+- CollectIt reads assets from the tab you click from and fetches them directly in your browser. Nothing is uploaded, and nothing is stored after the panel closes.
