@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ReadIt</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="masthead">
+        <div class="mark" aria-hidden="true">◗</div>
+        <div>
+          <h1>ReadIt</h1>
+          <p class="tagline">Select text. Listen on this device.</p>
+        </div>
+      </header>
+
+      <section class="selection" id="selection">
+        <div class="selection-head">
+          <span class="page-title" id="page-title">Reading the selection</span>
+          <span class="word-count" id="word-count"></span>
+        </div>
+        <p class="preview" id="preview">Nothing selected yet.</p>
+        <button class="link" id="refresh" type="button">Use current selection</button>
+      </section>
+
+      <section class="transport">
+        <button class="play" id="play" type="button" disabled>
+          <span class="glyph" id="play-glyph">▶</span>
+          <span id="play-label">Read aloud</span>
+        </button>
+        <button class="stop" id="stop" type="button" disabled title="Stop">■</button>
+      </section>
+
+      <section class="status" id="status" data-state="idle">
+        <div class="bar"><span class="fill" id="bar-fill"></span></div>
+        <p class="status-line" id="status-text">Select some text on the page to begin.</p>
+      </section>
+
+      <section class="settings">
+        <label class="field">
+          <span>Voice</span>
+          <select id="voice"></select>
+        </label>
+        <label class="field">
+          <span>Speed</span>
+          <div class="speeds" id="speeds" role="group" aria-label="Playback speed"></div>
+        </label>
+        <label class="field">
+          <span>Model</span>
+          <select id="model"></select>
+        </label>
+        <div class="field toggle-field">
+          <span>Follow cursor</span>
+          <label class="switch">
+            <input type="checkbox" id="follow-cursor" />
+            <span class="track" aria-hidden="true"></span>
+          </label>
+        </div>
+        <p class="cursor-status" id="cursor-status"></p>
+      </section>
+
+      <section class="storage">
+        <div class="storage-row">
+          <span class="storage-status" id="storage-status">Checking downloaded model…</span>
+          <button class="link" id="delete-model" type="button" disabled>Delete model</button>
+        </div>
+        <p class="hint" id="storage-note">Downloaded once and reused offline. Delete it to free disk space.</p>
+      </section>
+
+      <footer class="footnote" id="footnote">
+        Speech is generated locally with Kokoro-82M. The model downloads once, then works offline.
+      </footer>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
