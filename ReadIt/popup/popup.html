@@ -51,14 +51,26 @@
           <span>Model</span>
           <select id="model"></select>
         </label>
-        <div class="field toggle-field">
-          <span>Follow cursor</span>
-          <label class="switch">
-            <input type="checkbox" id="follow-cursor" />
-            <span class="track" aria-hidden="true"></span>
-          </label>
+      </section>
+
+      <section class="settings hotkeys">
+        <div class="section-head">
+          <span>Shortcuts</span>
+          <button class="link" id="reset-hotkeys" type="button">Reset</button>
         </div>
-        <p class="cursor-status" id="cursor-status"></p>
+        <div class="field hotkey-field">
+          <span>Read selection</span>
+          <button class="hotkey" id="hotkey-read" type="button" title="Click, then press a shortcut"></button>
+        </div>
+        <div class="field hotkey-field">
+          <span>Play / pause</span>
+          <button class="hotkey" id="hotkey-toggle" type="button" title="Click, then press a shortcut"></button>
+        </div>
+        <div class="field hotkey-field">
+          <span>Stop</span>
+          <button class="hotkey" id="hotkey-stop" type="button" title="Click, then press a shortcut"></button>
+        </div>
+        <p class="hint">These work on the page without opening this popup. Select text, then press the read shortcut.</p>
       </section>
 
       <section class="storage">
@@ -68,6 +80,15 @@
         </div>
         <p class="hint" id="storage-note">Downloaded once and reused offline. Delete it to free disk space.</p>
       </section>
+
+      <details class="logs" id="logs-panel">
+        <summary>
+          <span>Activity log</span>
+          <span class="log-count" id="log-count"></span>
+        </summary>
+        <div class="log-list" id="log-list"></div>
+        <button class="link" id="clear-logs" type="button">Clear log</button>
+      </details>
 
       <footer class="footnote" id="footnote">
         Speech is generated locally with Kokoro-82M. The model downloads once, then works offline.

@@ -220,13 +220,18 @@ h1 {
   color: var(--green);
 }
 
-.status[data-state="loading"] .bar .fill {
+.status[data-state="buffering"] .status-line {
+  color: #9a6a1c;
+}
+
+.status[data-indeterminate="true"] .fill {
   background: repeating-linear-gradient(
     -45deg,
     var(--accent-soft) 0 6px,
     #e8c3ac 6px 12px
   );
   animation: stripe 900ms linear infinite;
+  transition: none;
 }
 
 @keyframes stripe {
@@ -307,76 +312,59 @@ button:focus-visible {
   padding-top: 10px;
 }
 
-.toggle-field {
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.hotkeys {
+  padding-top: 10px;
+}
+
+.hotkey-field {
   grid-template-columns: 1fr auto;
 }
 
-.switch {
-  position: relative;
-  display: inline-flex;
-  width: 38px;
-  height: 21px;
-  cursor: pointer;
-}
-
-.switch input {
-  position: absolute;
-  opacity: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  cursor: pointer;
-}
-
-.switch .track {
-  position: absolute;
-  inset: 0;
-  border-radius: 999px;
-  background: #ded1bf;
-  border: 1px solid #d3c3ad;
-  transition: background 160ms ease, border-color 160ms ease;
-}
-
-.switch .track::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
+.hotkey {
+  min-width: 150px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   background: #fffdf9;
-  box-shadow: 0 1px 2px rgba(60, 40, 25, 0.25);
-  transition: transform 160ms ease;
-}
-
-.switch input:checked + .track {
-  background: var(--accent);
-  border-color: var(--accent-dark);
-}
-
-.switch input:checked + .track::after {
-  transform: translateX(17px);
-}
-
-.switch input:focus-visible + .track {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.cursor-status {
-  margin: -2px 0 0;
-  min-height: 15px;
+  color: var(--ink);
+  font: inherit;
   font-size: 11px;
+  padding: 6px 8px;
+  cursor: pointer;
+  text-align: center;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.hotkey:hover {
+  border-color: #d3bfa5;
+}
+
+.hotkey.unset {
   color: var(--ink-soft);
 }
 
-.cursor-status[data-state="speaking"] {
-  color: var(--accent);
+.hotkey.recording {
+  background: var(--accent-soft);
+  border-color: #dcae92;
+  color: #7d3620;
+  animation: pulse 1s ease-in-out infinite;
 }
 
-.cursor-status[data-state="error"] {
-  color: #a3321f;
+@keyframes pulse {
+  50% {
+    opacity: 0.55;
+  }
 }
 
 .storage {
@@ -410,3 +398,100 @@ button:focus-visible {
   color: #8b7f72;
 }
 
+
+.logs {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.logs summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  list-style: none;
+}
+
+.logs summary::-webkit-details-marker {
+  display: none;
+}
+
+.logs summary::before {
+  content: "▸ ";
+  color: var(--accent);
+}
+
+.logs[open] summary::before {
+  content: "▾ ";
+}
+
+.log-count {
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.log-list {
+  margin: 8px 0;
+  max-height: 190px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fffdf9;
+  padding: 6px 8px;
+}
+
+.log-row {
+  display: grid;
+  grid-template-columns: 58px 1fr;
+  gap: 4px 6px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: #4b4238;
+  padding-bottom: 3px;
+  border-bottom: 1px dashed rgba(224, 211, 192, 0.7);
+}
+
+.log-row:last-child {
+  border-bottom: 0;
+}
+
+.log-time {
+  color: #a1937f;
+  font-variant-numeric: tabular-nums;
+}
+
+.log-event {
+  font-weight: 600;
+  color: #5a4f43;
+  overflow-wrap: anywhere;
+}
+
+.log-data {
+  grid-column: 2;
+  color: #7b6e5f;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.log-row.warn .log-event {
+  color: #9a6a1c;
+}
+
+.log-row.error .log-event {
+  color: #a3321f;
+}
+
+.log-row.error .log-data {
+  color: #8a3a2a;
+}
