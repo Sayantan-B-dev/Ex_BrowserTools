@@ -1,17 +1,18 @@
 /*
  * Audio queue.
  *
- * Sentences are synthesized ahead of playback and played in order through a
- * single <audio> element, which gives pause/resume and live speed changes for
- * free. The queue applies back-pressure so a long article never keeps hundreds
- * of megabytes of audio in memory.
+ * Chunks arrive from the speech worker small enough to start playing quickly.
+ * A single <audio> element plays them in order, which gives pause/resume and
+ * live speed changes for free. The queue applies back-pressure so a long
+ * article never keeps more than a few seconds of audio in memory.
  */
-const SAMPLE_RATE = 24000;
-const TRAILING_SILENCE = 0.12;
-const MAX_AHEAD = 4;
+export const SAMPLE_RATE = 24000;
+const DEFAULT_TRAILING_SILENCE = 0.08;
+const MAX_AHEAD = 5;
 
-export function encodeWav(samples, sampleRate = SAMPLE_RATE) {
-  const total = samples.length + Math.round(TRAILING_SILENCE * sampleRate);
+export function encodeWav(samples, sampleRate = SAMPLE_RATE, trailingSilence = DEFAULT_TRAILING_SILENCE) {
+  const silence = Math.max(0, trailingSilence || 0);
+  const total = samples.length + Math.round(silence * sampleRate);
   const buffer = new ArrayBuffer(44 + total * 2);
   const view = new DataView(buffer);
   const writeText = (offset, text) => {
@@ -38,7 +39,7 @@ export function encodeWav(samples, sampleRate = SAMPLE_RATE) {
 }
 
 export class AudioQueue {
-  constructor({ onStart, onIdle } = {}) {
+  constructor({ onStart, onProgress, onIdle, onError } = {}) {
     this.element = new Audio();
     this.element.preload = 'auto';
     this.element.preservesPitch = true;
@@ -48,28 +49,59 @@ export class AudioQueue {
     this.stopped = true;
     this.speed = 1;
     this.onStart = onStart || (() => {});
+    this.onProgress = onProgress || (() => {});
     this.onIdle = onIdle || (() => {});
+    this.onError = onError || (() => {});
     this.waiters = [];
     this.playing = false;
+    this.epoch = 0;
+    this.lastProgressAt = 0;
 
     this.element.addEventListener('ended', () => this.advance());
-    this.element.addEventListener('error', () => this.advance());
+    this.element.addEventListener('error', () => {
+      const item = this.current;
+      this.onError(item ? item.index : -1, 'The audio element could not play a chunk.');
+      this.advance();
+    });
+    this.element.addEventListener('timeupdate', () => this.emitProgress());
   }
 
   get queueLength() {
     return this.queue.length + (this.current ? 1 : 0);
   }
 
-  async enqueue(index, samples) {
-    if (samples.length === 0) return;
-    while (this.queueLength >= MAX_AHEAD && !this.stopped) {
+  get position() {
+    return this.current ? this.current.index : -1;
+  }
+
+  /** 0..1 progress inside the chunk that is currently playing. */
+  get currentFraction() {
+    if (!this.current) return 0;
+    const duration = this.element.duration;
+    if (!duration || !Number.isFinite(duration)) return 0;
+    return Math.max(0, Math.min(1, this.element.currentTime / duration));
+  }
+
+  emitProgress() {
+    if (!this.current) return;
+    const now = Date.now();
+    if (now - this.lastProgressAt < 300) return;
+    this.lastProgressAt = now;
+    const fraction = this.currentFraction;
+    this.onProgress(this.current.index, fraction, this.element.currentTime, this.element.duration);
+  }
+
+  async enqueue(item) {
+    const epoch = this.epoch;
+    while (this.queueLength >= MAX_AHEAD && !this.stopped && epoch === this.epoch) {
       await new Promise((resolve, reject) => {
-        this.waiters.push({ resolve, reject });
+        this.waiters.push({ resolve, reject, epoch });
       });
     }
-    if (this.stopped) return;
-    const url = URL.createObjectURL(encodeWav(samples));
-    this.queue.push({ index, url });
+    if (this.stopped || epoch !== this.epoch) throw new Error('Playback stopped');
+    if (!item.samples || item.samples.length === 0) return;
+    const url = URL.createObjectURL(encodeWav(item.samples, SAMPLE_RATE, item.trailing));
+    this.queue.push({ index: item.index, url });
     if (!this.playing && !this.paused) this.playNext();
   }
 
@@ -79,10 +111,10 @@ export class AudioQueue {
     for (const waiter of waiters) waiter.resolve();
   }
 
-  rejectWaiters() {
+  rejectWaiters(error) {
     const waiters = this.waiters;
     this.waiters = [];
-    for (const waiter of waiters) waiter.reject(new Error('Playback stopped'));
+    for (const waiter of waiters) waiter.reject(error || new Error('Playback stopped'));
   }
 
   playNext() {
@@ -103,6 +135,7 @@ export class AudioQueue {
       started.catch((error) => {
         if (error && error.name === 'AbortError') return;
         // A browser that blocks playback should skip ahead, not stall the queue.
+        this.onError(item.index, (error && error.message) || 'Playback was blocked.');
         this.advance();
       });
     }
@@ -142,12 +175,8 @@ export class AudioQueue {
     this.element.playbackRate = speed;
   }
 
-  /** Number of sentences already played or being played. */
-  get position() {
-    return this.current ? this.current.index : -1;
-  }
-
   stop() {
+    this.epoch += 1;
     this.stopped = true;
     this.playing = false;
     this.paused = false;
@@ -162,6 +191,12 @@ export class AudioQueue {
     this.queue = [];
     if (this.current) URL.revokeObjectURL(this.current.url);
     this.current = null;
-    this.rejectWaiters();
+    this.rejectWaiters(new Error('Playback stopped'));
+  }
+
+  reset() {
+    this.stop();
+    this.stopped = false;
+    this.paused = false;
   }
 }

@@ -1,8 +1,9 @@
 /*
  * Kokoro-82M speech engine.
  *
- * Runs entirely inside the offscreen document: ONNX Runtime Web (WASM) for the
- * acoustic model, espeak-ng compiled to WebAssembly for phonemisation. Model,
+ * Runs inside the offscreen document's dedicated speech worker: ONNX Runtime
+ * Web (WASM) for the acoustic model, espeak-ng compiled to WebAssembly for
+ * phonemisation. Model,
  * tokenizer and voice files are downloaded once from Hugging Face and kept in
  * the Cache API, so later sessions work offline.
  */
@@ -18,10 +19,17 @@ const MAX_TOKENS = 500;
 const STYLE_ROWS = 510;
 const STYLE_WIDTH = 256;
 
-ort.env.wasm.wasmPaths = chrome.runtime.getURL('vendor/ort/');
-// Extension pages are not cross-origin isolated, so shared-memory threading is
-// unavailable and the runtime must stay single-threaded.
-ort.env.wasm.numThreads = 1;
+// Resolve the bundled runtime relative to this module so the engine works both
+// in the offscreen document and inside a dedicated Web Worker.
+ort.env.wasm.wasmPaths = new URL('../vendor/ort/', import.meta.url).href;
+// The manifest opts extension pages into cross-origin isolation, which enables
+// SharedArrayBuffer and therefore multi-threaded WASM. Without isolation ORT
+// silently falls back to one thread, so only ask for more when it is real.
+const ISOLATED = typeof SharedArrayBuffer === 'function' && Boolean(globalThis.crossOriginIsolated);
+export const WASM_THREADS = ISOLATED
+  ? Math.max(2, Math.min(8, (globalThis.navigator && navigator.hardwareConcurrency) || 4))
+  : 1;
+ort.env.wasm.numThreads = WASM_THREADS;
 ort.env.wasm.simd = true;
 ort.env.wasm.proxy = false;
 ort.env.logLevel = 'error';
@@ -71,6 +79,7 @@ async function cachedFetch(url, onProgress, shouldCache) {
 
 export class KokoroEngine {
   constructor() {
+    this.threads = WASM_THREADS;
     this.session = null;
     this.modelId = null;
     this.tokenizer = null;
@@ -90,7 +99,7 @@ export class KokoroEngine {
     const epoch = this.epoch;
     const bytes = await cachedFetch(
       `${BASE}tokenizer.json`,
-      () => onProgress?.({ loaded: 0, total: 1, phase: 'tokenizer' }),
+      (progress) => onProgress?.({ ...(progress || {}), phase: 'tokenizer' }),
       () => this.epoch === epoch
     );
     if (this.epoch !== epoch) throw new Error('Download cancelled');
@@ -186,8 +195,7 @@ export class KokoroEngine {
 
   /*
    * ONNX Runtime sessions are not safe for concurrent runs, so every synthesis
-   * request (normal reading and cursor hovering) is serialised through this
-   * promise chain.
+   * request is serialised through this promise chain.
    */
   async speak(text, options = {}) {
     if (options.signal?.aborted) return new Float32Array(0);

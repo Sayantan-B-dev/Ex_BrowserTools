@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "ReadIt",
-  "version": "1.0.0",
-  "description": "Hear any text you select in a natural voice, generated entirely on your device with Kokoro-82M.",
+  "version": "1.1.0",
+  "description": "Hear any text you select in a natural voice, generated entirely on your device with Kokoro-82M. Hotkeys read selections without opening the popup.",
   "permissions": ["storage", "unlimitedStorage", "offscreen", "activeTab", "scripting"],
   "host_permissions": [
     "https://huggingface.co/*",
@@ -25,7 +25,13 @@
     }
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; object-src 'self'"
+  },
+  "cross_origin_embedder_policy": {
+    "value": "require-corp"
+  },
+  "cross_origin_opener_policy": {
+    "value": "same-origin"
   },
   "minimum_chrome_version": "116"
 }

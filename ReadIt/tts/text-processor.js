@@ -125,7 +125,9 @@
   }
 
   function splitSentences(text) {
-    const clean = String(text || '').replace(/\r\n?/g, '\n');
+    // Offsets must stay aligned with the exact string the page measured, so do
+    // not normalise line endings here.
+    const clean = String(text || '');
     const result = [];
     // Paragraph pass keeps offsets aligned with the original string.
     const paragraph = /\n\s*\n/g;
@@ -151,5 +153,91 @@
     return words ? words.length : 0;
   }
 
-  globalThis.ReadItTextProcessor = { splitSentences, countWords };
+  /*
+   * Split one sentence into small speakable chunks while keeping absolute
+   * character offsets. Small chunks are what let the pipeline start audio
+   * after only a few words instead of waiting for an entire paragraph.
+   */
+  function wordSpans(text) {
+    const spans = [];
+    const re = /\S+/g;
+    let match;
+    while ((match = re.exec(text))) {
+      spans.push({ text: match[0], start: match.index, end: match.index + match[0].length });
+    }
+    return spans;
+  }
+
+  const CLAUSE_END = /[,;:.!?…—)\]}"'”’]$/;
+  const HAS_SPEAKABLE = /[\p{L}\p{N}]/u;
+
+  function pushPiece(out, text, base, start, end) {
+    const raw = text.slice(start, end);
+    const trimmed = raw.trim();
+    if (!trimmed || !HAS_SPEAKABLE.test(trimmed)) return;
+    const lead = raw.indexOf(trimmed);
+    out.push({
+      text: trimmed,
+      start: base + start + lead,
+      end: base + start + lead + trimmed.length
+    });
+  }
+
+  function chunkSentence(sentence, maxWords, maxChars) {
+    const text = sentence.text;
+    const spans = wordSpans(text);
+    if (spans.length === 0) return [];
+    if (spans.length <= maxWords && text.length <= maxChars) {
+      return [{
+        text: text.trim(),
+        start: sentence.start + (text.length - text.trimStart().length),
+        end: sentence.start + text.trimEnd().length
+      }];
+    }
+
+    const out = [];
+    let i = 0;
+    while (i < spans.length) {
+      const start = spans[i].start;
+      let end = spans[i].end;
+      let count = 1;
+      let j = i + 1;
+
+      // Prefer breaking after a clause mark once the chunk has some body, so
+      // prosody still breathes at natural places.
+      while (j < spans.length) {
+        const word = spans[j];
+        if (count >= maxWords || word.end - start > maxChars) break;
+        end = word.end;
+        count++;
+        j++;
+        if (count >= 4 && CLAUSE_END.test(word.text)) break;
+      }
+
+      pushPiece(out, text, sentence.start, start, end);
+      i = j;
+    }
+    return out;
+  }
+
+  /*
+   * The streaming unit: sentences, subdivided into short word chunks. The very
+   * first chunk is kept even smaller so audio can start almost immediately.
+   */
+  function splitChunks(text, options = {}) {
+    const maxWords = Math.max(3, Number(options.maxWords) || 10);
+    const firstMaxWords = Math.max(2, Number(options.firstMaxWords) || 6);
+    const maxChars = Math.max(24, Number(options.maxChars) || 80);
+    const sentences = splitSentences(text);
+    const chunks = [];
+
+    for (const sentence of sentences) {
+      // Only the opening chunk is shortened; afterwards we use the full size.
+      const limit = chunks.length === 0 ? firstMaxWords : maxWords;
+      for (const piece of chunkSentence(sentence, limit, maxChars)) chunks.push(piece);
+    }
+    return chunks;
+  }
+
+  globalThis.ReadItTextProcessor = { splitSentences, splitChunks, countWords };
 })();
