@@ -5,8 +5,10 @@ computer**. ReadIt runs the open-weight [Kokoro-82M](https://github.com/hexgrad/
 in your browser with ONNX Runtime Web — no account, no API key, no per-character billing, and the
 text you select is never uploaded anywhere.
 
-Reading keeps going after you close the popup, the current sentence is highlighted in the page, and
-playback speed can be changed while it speaks.
+Reading keeps going after you close the popup, the current part is highlighted in the page, and
+playback speed can be changed while it speaks. Speech is streamed in small chunks: audio starts after
+a few words while the next chunks are already being prepared. Configurable keyboard shortcuts read a
+selection without opening the popup, with only a tiny progress indicator in the corner of the page.
 
 ## Install
 
@@ -14,7 +16,7 @@ playback speed can be changed while it speaks.
 2. Click **Load unpacked** and select this `ReadIt/` folder.
 3. Pin ReadIt to the toolbar.
 4. Open a normal website and select a paragraph (or a whole article).
-5. Click the ReadIt icon and press **Read aloud**.
+5. Click the ReadIt icon and press **Read aloud**, or select text and press **Ctrl+Shift+Y**.
 
 Requires Chrome 116+ (offscreen documents, CSS Custom Highlight API). Chromium browsers such as Edge
 and Brave work. Protected pages (`chrome://`, the Web Store, extension pages) cannot be read.
@@ -46,23 +48,26 @@ want maximum fidelity and can accept the waiting.
 | Control | What it does |
 | --- | --- |
 | **Read aloud** | Captures the current selection and starts speaking |
+| **Read again** | Restarts from the first part and visibly resets the progress bar |
 | **Pause / Resume** | Stops and restarts audio and generation |
 | **■ Stop** | Ends the session and clears the highlight |
-| **Voice** | Twelve English voices (US and UK, female and male). Changing voice mid-read re-speaks the current sentence in the new voice |
+| **Voice** | Twelve English voices (US and UK, female and male). Changing voice mid-read restarts from the current part in the new voice |
 | **Speed** | 0.75×, 1×, 1.25×, 1.5×, 2× — applied by changing playback rate, not by regenerating audio, so it takes effect immediately |
 | **Model** | Switches between the 8-bit and 32-bit models; the download is cached |
-| **Follow cursor** | Reads the word under the pointer and speaks each new word as you move the mouse |
+| **Shortcuts** | Configurable page-level hotkeys: read the selection, play/pause, or stop |
+| **Activity log** | A rolling, timestamped log of model loads, synthesis timing, playback and errors |
 | **Delete model** | Removes the downloaded model from disk to free space; it downloads again the next time you read |
 
-### Follow the cursor
+### Shortcuts without opening the popup
 
-Turn on **Follow cursor** and hover over words on the page. ReadIt finds the word under the pointer,
-speaks it, and switches to each new word as you move along a line. Moving to a new word cancels the
-previous one, so only the word you are pointing at is heard. The model loads once when you enable
-it, then hover reading is immediate (subject to the same CPU synthesis speed as normal reading).
+Select text on any page and press the **Read selection** shortcut (default **Ctrl+Shift+Y**). The
+page highlights the spoken part and shows a tiny status pill in the bottom-right corner with progress
+and a stop button. Click the pill to pause or resume. Two more shortcuts are available by default:
+**Ctrl+Alt+Y** toggles play/pause and **Ctrl+Alt+X** stops.
 
-The cursor reader and normal selection reading are mutually exclusive: enabling **Follow cursor**
-stops the current reading, and pressing **Read aloud** turns the cursor reader off.
+Open the popup's **Shortcuts** section and click a shortcut button, then press the combination you
+want. Shortcuts require at least Ctrl, Alt or Meta so normal typing is never captured. They are stored
+in `chrome.storage.local` and picked up by every open tab immediately.
 
 ### Download once, delete when you need the space
 
@@ -70,87 +75,97 @@ The model is downloaded the first time you read and stored in the browser's Cach
 session, including after a browser restart, loads from that cache instead of downloading again.
 
 The popup shows the current disk usage and a **Delete model** button. Deleting frees the cached model
-(and any voices); nothing else on your computer is touched. The next **Read aloud** or **Follow
-cursor** downloads it again, so this is a good way to reclaim about 88 MB (or 311 MB for the
-high-precision model) when you are not using ReadIt.
+(and any voices); nothing else on your computer is touched. The next **Read aloud** or shortcut
+downloads it again, so this is a good way to reclaim about 88 MB (or 311 MB for the high-precision
+model) when you are not using ReadIt.
 
-The highlighted sentence follows the audio and the page scrolls to keep it visible. The popup can be
-closed at any time: audio continues in an offscreen document. Reopen the popup to see progress and
-controls.
+The highlighted part follows the audio and the page scrolls to keep it visible. The popup can be
+closed at any time: audio continues in an offscreen document, and the corner HUD shows progress.
+Reopen the popup to see progress, controls and the activity log.
 
 ## How it works
 
 ```
 Selection in the page
-      │  content script: builds text + sentence offsets, highlights with CSS ::highlight()
+      │  content script: builds text + chunk offsets, hotkeys + corner HUD
       ▼
-Popup ──► service worker ──► offscreen document
-                                  │  text → IPA phonemes (espeak-ng, WASM)
-                                  │  IPA → tokens → Kokoro-82M (ONNX Runtime Web)
-                                  │  waveform 24 kHz → WAV → queued <audio>
-                                  ▼
-                          playback with pause/resume/rate
+Popup / hotkey ──► service worker ──► offscreen document
+                                         │  audio queue (one <audio>)
+                                         ▼
+                                  dedicated TTS worker
+                                         │  text → IPA phonemes (espeak-ng, WASM)
+                                         │  IPA → tokens → Kokoro-82M (ONNX Runtime Web)
+                                         │  waveform 24 kHz → float samples
+                                         ▼
+                                  streamed back, enqueued, played
 ```
 
 - **`content/content.js`** reads the selection into a string plus a map of character offsets to DOM
-  text nodes. The same offsets are later used to highlight the spoken sentence with the CSS Custom
-  Highlight API, so the page's DOM is never modified.
+  text nodes. The same offsets are used to highlight the spoken part with the CSS Custom Highlight API,
+  so the page's DOM is never modified. It also owns the configurable hotkeys and the bottom-right HUD.
 - **`tts/text-processor.js`** splits text into sentences (handling abbreviations, decimals, initials
-  and ellipses) and keeps each sentence's offsets.
-- **`tts/kokoro-engine.js`** downloads and caches the model, tokenizer and voice files, phonemises
-  with espeak-ng, and runs inference in chunks of one sentence.
-- **`offscreen/audio-player.js`** keeps up to four synthesised sentences buffered and plays them in
-  order through one `<audio>` element.
-- **`background/service-worker.js`** creates the offscreen document on demand, mirrors state into
-  `chrome.storage.session` so a reopened popup can restore the controls, and forwards the current
-  sentence index to the page for highlighting.
+  and ellipses), then subdivides sentences into short word chunks while keeping absolute offsets.
+- **`offscreen/tts-worker.js`** runs on its own thread: it drives `tts/kokoro-engine.js` to download
+  and cache the model, phonemise and run inference. Because inference never touches the offscreen
+  document's main thread, audio playback and status messages stay responsive.
+- **`offscreen/offscreen.js`** owns the reading session and streams chunks: while chunk N is playing,
+  chunks N+1..N+5 are synthesised. It resolves hazards such as pause, stop, voice/model switches and
+  worker crashes, and reports detailed state and timings.
+- **`offscreen/audio-player.js`** keeps a few short chunks buffered and plays them in order through one
+  `<audio>` element, with back-pressure so memory stays bounded.
+- **`background/service-worker.js`** creates the offscreen document on demand, accepts hotkey commands
+  from the page, mirrors state into `chrome.storage.session`, forwards state to the page HUD, and keeps
+  a rolling activity log.
 
-### Why sentence chunks?
+### Why small streamed chunks?
 
-A long article is never handed to the model in one piece. Each sentence is phonemised and synthesised
-separately, then queued, so playback can start after the first sentence and memory stays bounded.
-Sentences that exceed the model's 510-token limit are split further at word boundaries.
+A long article is never handed to the model in one piece, and no single chunk waits for the whole
+selection. Each chunk is a few words (the opening chunk is even smaller), phonemised and synthesised
+separately, then queued. Playback can therefore start after the first few words while later chunks are
+already being generated. If one chunk fails, it is logged and skipped instead of stalling the session.
 
 ### Measured speed
 
-Measured on a 6-core desktop CPU using single-threaded WebAssembly in Chromium, per sentence:
+Measured on a 6-core desktop CPU using single-threaded WebAssembly in Chromium, per short chunk:
 
 | Model | Audio generated | Time to generate | Ratio |
 | --- | --- | --- | --- |
 | Recommended (8-bit) | 3.0 s | 4.5 s | ≈ 1.5× realtime |
 | High precision (32-bit) | 3.0 s | 9.1 s | ≈ 3× realtime |
 
-Cached model load is about 1.2 s. Single-threaded WASM is the bottleneck: extension pages are not
-cross-origin isolated, so WebAssembly threads (shared memory) are unavailable. Speech is generated
-about four sentences ahead, which hides the gap on short selections; on a long article generation is
-slower than playback and you will hear pauses between sentences.
+Cached model load is about 1.2 s. The manifest opts the extension origin into cross-origin isolation,
+so ONNX Runtime can run multi-threaded WebAssembly and use the machine's cores; the table above is the
+conservative single-thread baseline. The `session:ready` log entry reports the thread count the
+runtime actually obtained. The streaming pipeline keeps about five short chunks buffered, so short
+selections start quickly. On a long article with the 8-bit model, generation can still be slower than
+playback, and the activity log shows the synthesis/audio ratio for each chunk.
 
 ## Limits
 
 - **CPU-only (WASM).** WebGPU is not wired up. The quantised model it would accelerate is not a good
   WebGPU match, and extension offscreen documents have no reliable GPU path; this is the obvious next
   optimisation for long-form reading.
-- **Long selections may stutter.** See the speed table above — generation is the limit, not playback.
+- **Long selections may still pause.** See the speed table above — generation is the limit, not
+  playback. The activity log shows where time goes if a session feels slow.
 - **English only.** The twelve voices are English; Kokoro supports other languages but ReadIt only
   ships the English phoneme set and voices currently.
 - **One-off download.** 88 MB (or 311 MB) on first use; clearing site/extension data means downloading
   again. `unlimitedStorage` is requested so Chrome does not evict the cached model. You can also
   delete it yourself from the popup when you want the space back.
-- **Follow cursor is one word at a time.** Each word is synthesised on the CPU, so very fast mouse
-  movement skips ahead to the latest word rather than queuing every word in between.
-- **Highlight needs the content script.** If you reload the page or navigate while audio is playing,
-  speech continues but highlighting stops.
+- **Highlight and hotkeys need the content script.** If you reload the page or navigate while audio is
+  playing, speech continues but highlighting stops; hotkeys work again after the page reloads.
 - **Selections only.** ReadIt reads what you select; it does not have an article extractor, so select
   the text you want (Ctrl+A works well on article pages).
 
 ## Privacy
 
-- Selected text and hovered words are processed inside the extension's own offscreen document.
+- Selected text is processed inside the extension's own offscreen document and a local worker.
   Nothing is sent to a server, and there is no analytics or telemetry.
 - The only network requests are model/voice downloads from `huggingface.co` (and its CDN), which are
   cached locally.
-- Settings (voice, speed, model) are stored in `chrome.storage.local`; the current reading state lives
-  in `chrome.storage.session` and is cleared when the browser restarts.
+- Settings (voice, speed, model, shortcuts) are stored in `chrome.storage.local`; the current reading
+  state and the activity log live in `chrome.storage.session` and are cleared when the browser
+  restarts. Log entries contain short text previews, not full page content.
 
 ## Troubleshooting
 
@@ -163,9 +178,11 @@ slower than playback and you will hear pauses between sentences.
   allows it, then press **Read aloud** again; partial downloads are not cached.
 - **No sound** — check the site is not muted and that Chrome is allowed to play audio. ReadIt outputs
   through the offscreen document, so tab muting does not apply, but system audio does.
-- **Follow cursor does nothing** — reload the page once after installing or updating ReadIt, because
-  pages that were already open have no content script. Wait for the popup to say the cursor reader is
-  ready; the first enable loads the model.
+- **Shortcut does nothing** — reload the page once after installing or updating ReadIt, because pages
+  that were already open have no content script. The shortcut only fires on normal web pages, and the
+  selection must still be highlighted when you press it.
+- **Reading feels slow** — open the popup's **Activity log**. It shows model load time, per-chunk
+  synthesis time and the audio duration, so you can see whether generation or playback is the limit.
 - **Speech has odd pronunciation** — Kokoro uses espeak-ng phonemisation; unusual names and acronyms
   can be mispronounced.
 
