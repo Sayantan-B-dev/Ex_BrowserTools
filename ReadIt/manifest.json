@@ -3,7 +3,7 @@
   "name": "ReadIt",
   "version": "1.1.0",
   "description": "Hear any text you select in a natural voice, generated entirely on your device with Kokoro-82M. Hotkeys read selections without opening the popup.",
-  "permissions": ["storage", "unlimitedStorage", "offscreen", "activeTab", "scripting"],
+  "permissions": ["storage", "unlimitedStorage", "offscreen", "activeTab", "scripting", "contextMenus"],
   "host_permissions": [
     "https://huggingface.co/*",
     "https://*.huggingface.co/*",
