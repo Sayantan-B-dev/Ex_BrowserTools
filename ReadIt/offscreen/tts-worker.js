@@ -26,11 +26,10 @@
 // IndexedDB-backed filesystem is actually used (ReadIt uses the in-memory FS).
 if (typeof self.window === 'undefined') self.window = self;
 
-const { KokoroEngine } = await import('../tts/kokoro-engine.js');
-
-const engine = new KokoroEngine();
 const loaded = { model: null, voice: null };
 let chain = Promise.resolve();
+let enginePromise = null;
+let engineInstance = null;
 
 function post(message, transfer) {
   self.postMessage(message, transfer || []);
@@ -40,7 +39,23 @@ function preview(text) {
   return String(text || '').replace(/\s+/g, ' ').slice(0, 80);
 }
 
-async function ensureLoaded(model, voice, id) {
+async function getEngine() {
+  if (engineInstance) return engineInstance;
+  if (!enginePromise) {
+    enginePromise = import('../tts/kokoro-engine.js').then(({ KokoroEngine }) => {
+      engineInstance = new KokoroEngine();
+      return engineInstance;
+    });
+  }
+  return enginePromise;
+}
+
+async function ensureLoaded(engine, model, voice, id, force = false) {
+  if (force) {
+    await engine.evictModel(model, voice);
+    if (loaded.model === model) loaded.model = null;
+    if (loaded.voice === voice) loaded.voice = null;
+  }
   if (model && loaded.model !== model) {
     let lastAt = 0;
     let lastPhase = '';
@@ -66,20 +81,26 @@ async function ensureLoaded(model, voice, id) {
 
 async function handle(message) {
   const { type, id } = message;
+  if (type === 'ping') {
+    post({ type: 'pong', id });
+    return;
+  }
+
+  const engine = await getEngine();
   switch (type) {
     case 'load':
-      await ensureLoaded(message.model, message.voice, id);
+      await ensureLoaded(engine, message.model, message.voice, id, Boolean(message.force));
       post({ type: 'loaded', id, model: loaded.model, voice: loaded.voice, threads: engine.threads });
       break;
 
     case 'set-voice':
-      await ensureLoaded(loaded.model, message.voice, id);
+      await ensureLoaded(engine, loaded.model, message.voice, id);
       post({ type: 'loaded', id, model: loaded.model, voice: loaded.voice, threads: engine.threads });
       break;
 
     case 'speak': {
       if (message.model && loaded.model !== message.model) {
-        await ensureLoaded(message.model, message.voice, id);
+        await ensureLoaded(engine, message.model, message.voice, id);
       }
       const started = performance.now();
       const samples = await engine.speak(message.text, { voiceId: message.voice });
@@ -100,15 +121,13 @@ async function handle(message) {
       post({ type: 'cleared', id });
       break;
 
-    case 'ping':
-      post({ type: 'pong', id });
-      break;
-
     default:
       post({ type: 'error', id, error: `Unknown worker message: ${type}` });
   }
 }
 
+// Register synchronously before any async import resolves so the first
+// postMessage from offscreen.js is never dropped.
 self.addEventListener('message', (event) => {
   const message = event.data;
   if (!message || !message.type) return;
@@ -120,4 +139,9 @@ self.addEventListener('message', (event) => {
       post({ type: 'error', id: message.id, error: String((error && error.message) || error) });
     }
   });
+});
+
+// Eagerly begin loading the speech engine module right away.
+getEngine().catch((error) => {
+  console.error('[ReadIt] worker engine import failed', error);
 });

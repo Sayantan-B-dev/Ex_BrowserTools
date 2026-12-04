@@ -118,6 +118,10 @@ export class AudioQueue {
   }
 
   playNext() {
+    if (this.stopped || this.paused) {
+      this.playing = false;
+      return;
+    }
     const item = this.queue.shift();
     if (!item) {
       this.current = null;
@@ -163,8 +167,16 @@ export class AudioQueue {
     if (!this.paused) return;
     this.paused = false;
     if (this.current) {
+      this.element.playbackRate = this.speed;
       const started = this.element.play();
-      if (started && typeof started.catch === 'function') started.catch(() => {});
+      if (started && typeof started.catch === 'function') {
+        started.catch((error) => {
+          if (error && error.name === 'AbortError') return;
+          const index = this.current ? this.current.index : -1;
+          this.onError(index, (error && error.message) || 'Playback was blocked.');
+          this.advance();
+        });
+      }
     } else if (this.queue.length > 0) {
       this.playNext();
     }

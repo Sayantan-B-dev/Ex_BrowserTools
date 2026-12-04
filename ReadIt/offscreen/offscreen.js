@@ -14,13 +14,14 @@
  * waiting for the whole selection.
  */
 import { MODELS } from '../tts/voices.js';
-import { AudioQueue, SAMPLE_RATE } from './audio-player.js';
+import { AudioQueue, SAMPLE_RATE, encodeWav } from './audio-player.js';
 
 const WORKER_URL = chrome.runtime.getURL('offscreen/tts-worker.js');
 const CACHE_NAME = 'readit-kokoro-v1';
 const DEFAULT_SETTINGS = { voice: 'af_heart', speed: 1, model: 'compact' };
 
 let reading = null;
+let modelTask = null;
 let lastStatus = 'idle';
 
 /*
@@ -222,6 +223,7 @@ function publish(patch = {}) {
     speed: reading.speed,
     index,
     total,
+    wordCount: reading.wordCount || 0,
     progress: Math.max(0, Math.min(1, progress || 0)),
     loadingProgress: patch.loadingProgress !== undefined ? patch.loadingProgress : reading.loadingProgress,
     buffered: queue.queueLength,
@@ -321,6 +323,10 @@ function start(payload) {
     return;
   }
 
+  if (modelTask) {
+    modelTask.aborted = true;
+    modelTask = null;
+  }
   if (reading) {
     reading.aborted = true;
     reading.run += 1;
@@ -335,6 +341,7 @@ function start(payload) {
     tabId: payload.tabId,
     title: payload.title || '',
     chunks: usable,
+    wordCount: usable.reduce((sum, chunk) => sum + countWords(chunk.text), 0),
     voice: payload.voice || DEFAULT_SETTINGS.voice,
     model: MODELS[payload.model] ? payload.model : DEFAULT_SETTINGS.model,
     speed: Number(payload.speed) || 1,
@@ -511,6 +518,7 @@ async function produce(token, run) {
 function complete(token) {
   if (token.completed) return;
   token.completed = true;
+  token.paused = false;
   token.buffering = false;
   stopKeepAlive();
   log('info', 'session:done', { ms: Date.now() - token.startedAt, chunks: token.chunks.length });
@@ -561,24 +569,29 @@ function toggle() {
 
 function stop() {
   const token = reading;
+  const hadModelTask = Boolean(modelTask);
   const hadPending = pending.size > 0;
+  if (modelTask) {
+    modelTask.aborted = true;
+    modelTask = null;
+  }
   if (token) {
     token.aborted = true;
     token.run += 1;
   }
   queue.stop();
   stopKeepAlive();
-  if (hadPending) terminateWorker('session stopped');
+  if (hadPending || hadModelTask) terminateWorker('session stopped');
   reading = null;
   lastStatus = 'idle';
   log('info', 'session:stop', { hadPending });
   notifyBackground({
     type: 'readit:state',
-    state: { status: 'idle', tabId: token ? token.tabId : undefined, title: token ? token.title : '' }
+    state: { status: 'idle', tabId: token ? token.tabId : null, title: token ? token.title : '' }
   });
 }
 
-function replay() {
+function replay(payload = {}) {
   if (!reading || !Array.isArray(reading.chunks) || reading.chunks.length === 0) {
     return { ok: false, error: 'There is no previous reading to replay.' };
   }
@@ -589,12 +602,49 @@ function replay() {
     tabId: token.tabId,
     title: token.title,
     chunks: token.chunks,
-    voice: token.voice,
-    model: token.model,
-    speed: token.speed,
+    voice: payload.voice || token.voice,
+    model: payload.model || token.model,
+    speed: payload.speed || token.speed,
     source: 'replay'
   });
   return { ok: true };
+}
+
+function seek(targetIndex) {
+  if (!reading || reading.completed || !reading.readyAt) return;
+  const token = reading;
+  const total = token.chunks.length;
+  if (total === 0) return;
+  const target = Math.max(0, Math.min(total - 1, Math.trunc(Number(targetIndex) || 0)));
+  token.run += 1;
+  const run = token.run;
+  queue.reset();
+  queue.setSpeed(token.speed);
+  if (token.paused) queue.pause();
+  token.index = target;
+  token.produced = target;
+  token.currentFraction = 0;
+  token.generationDone = false;
+  token.buffering = !token.paused;
+  token.completed = false;
+  token.enqueued = 0;
+  log('info', 'session:seek', { index: target, total });
+  publish({
+    status: sessionStatus(token),
+    index: target,
+    progress: target / total,
+    detail: token.paused ? 'Paused' : 'Jumping to part…'
+  });
+  produce(token, run).catch((error) => {
+    if (!active(token, run)) return;
+    failSession(token, error);
+  });
+}
+
+function skip(delta) {
+  if (!reading || reading.completed || !reading.readyAt) return;
+  const step = Number(delta) || 0;
+  seek((reading.index || 0) + step);
 }
 
 function setSpeed(speed) {
@@ -607,14 +657,21 @@ function setSpeed(speed) {
 }
 
 function setVoice(voiceId) {
-  if (!reading || reading.completed) return;
+  if (!reading || reading.completed || !voiceId || voiceId === reading.voice) return;
   const token = reading;
-  const index = Math.max(0, token.index);
   token.voice = voiceId;
+  // If the model is still downloading/loading, let runSession finish and pick up the new voice.
+  if (!token.readyAt) {
+    log('info', 'session:voice', { voice: voiceId, index: token.index, pendingLoad: true });
+    publish({ voice: voiceId });
+    return;
+  }
+  const index = Math.max(0, token.index);
   token.run += 1;
   const run = token.run;
   queue.reset();
   queue.setSpeed(token.speed);
+  if (token.paused) queue.pause();
   token.index = index;
   token.produced = index;
   token.currentFraction = 0;
@@ -626,7 +683,7 @@ function setVoice(voiceId) {
   publish({ status: 'loading', index, detail: 'Switching voice…', loadingProgress: null, progress: index / token.chunks.length });
   // Return immediately; the rest continues in the background so the message
   // channel (and the popup) never has to wait for the whole reading to finish.
-  request('set-voice', { voice: voiceId })
+  request('set-voice', { voice: voiceId }, { timeout: 60000 })
     .then(() => {
       if (!active(token, run)) return;
       token.readyAt = performance.now();
@@ -649,6 +706,7 @@ function setModel(modelId) {
   terminateWorker('model changed');
   queue.reset();
   queue.setSpeed(token.speed);
+  if (token.paused) queue.pause();
   token.index = index;
   token.produced = index;
   token.currentFraction = 0;
@@ -659,6 +717,123 @@ function setModel(modelId) {
   log('info', 'session:model', { model: modelId, index });
   publish({ status: 'loading', index, detail: 'Loading the new model…', loadingProgress: null });
   runSession(token);
+}
+
+async function downloadModel(payload = {}) {
+  const modelId = MODELS[payload.model] ? payload.model : DEFAULT_SETTINGS.model;
+  const voice = payload.voice || DEFAULT_SETTINGS.voice;
+  const force = Boolean(payload.force);
+
+  stop();
+  if (force && worker) terminateWorker('redownload requested');
+
+  const task = {
+    id: `model-${Date.now()}`,
+    model: modelId,
+    voice,
+    aborted: false,
+    startedAt: Date.now(),
+    lastProgressAt: 0
+  };
+  modelTask = task;
+  startKeepAlive();
+  log('info', force ? 'model:redownload' : 'model:download', { model: modelId, voice });
+  notifyBackground({
+    type: 'readit:state',
+    state: {
+      status: 'loading',
+      id: task.id,
+      tabId: null,
+      title: '',
+      model: modelId,
+      voice,
+      index: -1,
+      total: 0,
+      progress: 0,
+      loadingProgress: null,
+      detail: force ? 'Clearing old model and redownloading…' : 'Preparing model download…',
+      elapsedMs: 0
+    }
+  });
+
+  let watchdog = null;
+  const armWatchdog = () => {
+    clearTimeout(watchdog);
+    watchdog = setTimeout(() => {
+      if (modelTask === task && !task.aborted) {
+        task.aborted = true;
+        modelTask = null;
+        stopKeepAlive();
+        terminateWorker('model download timed out');
+        const msg = 'Model download timed out. Try again.';
+        log('error', 'model:error', { model: modelId, message: msg });
+        notifyBackground({
+          type: 'readit:state',
+          state: { status: 'error', id: task.id, tabId: null, error: msg }
+        });
+      }
+    }, 60000);
+  };
+  armWatchdog();
+
+  try {
+    const info = await request(
+      'load',
+      { model: modelId, voice, force },
+      {
+        onProgress: (progress, phase) => {
+          if (modelTask !== task || task.aborted) return;
+          armWatchdog();
+          const ratio = progressRatio(progress);
+          const now = performance.now();
+          if (!(progress && progress.cached) && ratio !== 1 && now - task.lastProgressAt < 200) return;
+          task.lastProgressAt = now;
+          notifyBackground({
+            type: 'readit:state',
+            state: {
+              status: 'loading',
+              id: task.id,
+              tabId: null,
+              title: '',
+              model: modelId,
+              voice,
+              index: -1,
+              total: 0,
+              progress: ratio || 0,
+              loadingProgress: ratio,
+              detail: describeProgress(progress, phase),
+              elapsedMs: Date.now() - task.startedAt
+            }
+          });
+        }
+      }
+    );
+    if (modelTask !== task || task.aborted) return;
+    modelTask = null;
+    stopKeepAlive();
+    log('info', 'model:ready', {
+      model: modelId,
+      ms: Date.now() - task.startedAt,
+      threads: info && info.threads
+    });
+    notifyBackground({
+      type: 'readit:state',
+      state: { status: 'idle', tabId: null, detail: '' }
+    });
+  } catch (error) {
+    if (modelTask !== task || task.aborted) return;
+    modelTask = null;
+    stopKeepAlive();
+    terminateWorker('model download failed');
+    const msg = String((error && error.message) || error || 'Could not download model.');
+    log('error', 'model:error', { model: modelId, message: msg });
+    notifyBackground({
+      type: 'readit:state',
+      state: { status: 'error', id: task.id, tabId: null, error: msg }
+    });
+  } finally {
+    clearTimeout(watchdog);
+  }
 }
 
 async function clearModel() {
@@ -678,6 +853,9 @@ async function handle(action, payload = {}) {
     case 'start':
       start(payload);
       break;
+    case 'download-model':
+      downloadModel(payload);
+      break;
     case 'pause':
       await pause();
       break;
@@ -691,7 +869,13 @@ async function handle(action, payload = {}) {
       stop();
       break;
     case 'replay':
-      return replay();
+      return replay(payload);
+    case 'seek':
+      seek(payload.index);
+      break;
+    case 'skip':
+      skip(payload.delta);
+      break;
     case 'set-speed':
       setSpeed(payload.speed);
       break;
