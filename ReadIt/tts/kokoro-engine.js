@@ -19,6 +19,66 @@ const MAX_TOKENS = 500;
 const STYLE_ROWS = 510;
 const STYLE_WIDTH = 256;
 
+const LIGATURES = {
+  '\uFB00': 'ff',
+  '\uFB01': 'fi',
+  '\uFB02': 'fl',
+  '\uFB03': 'ffi',
+  '\uFB04': 'ffl',
+  '\uFB05': 'st',
+  '\uFB06': 'st'
+};
+
+export function normalizeForSpeech(text) {
+  let s = String(text || '');
+  // Strip invisible characters and soft hyphens common in PDFs and web pages.
+  s = s.replace(/[\u00AD\u200B-\u200D\uFEFF]/g, '');
+  // Expand typographic ligatures.
+  s = s.replace(/[\uFB00-\uFB06]/g, (ch) => LIGATURES[ch] || ch);
+  // Normalize spaces and smart punctuation.
+  s = s
+    .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
+    .replace(/[‘’‚‛]/g, "'")
+    .replace(/[“”„‟]/g, '"')
+    .replace(/[‐‑‒]/g, '-')
+    .replace(/\u2026/g, '...');
+
+  // Make URLs and emails speakable instead of reading raw query noise.
+  s = s.replace(/\bhttps?:\/\/([^\s/]+)([^\s]*)/gi, (_, host) => {
+    const cleanHost = host.replace(/^www\./i, '').replace(/\./g, ' dot ');
+    return `${cleanHost}`;
+  });
+  s = s.replace(/\bwww\.([a-z0-9.-]+\.[a-z]{2,})([^\s]*)/gi, (_, host) => host.replace(/\./g, ' dot '));
+  s = s.replace(/\b([a-z0-9._%+-]+)@([a-z0-9.-]+\.[a-z]{2,})\b/gi, (_, user, host) => {
+    return `${user.replace(/[._-]+/g, ' ')} at ${host.replace(/\./g, ' dot ')}`;
+  });
+
+  // Expand common shorthand, units, and symbols that espeak-ng skips or mangles.
+  s = s
+    .replace(/\be\.g\./gi, 'for example')
+    .replace(/\bi\.e\./gi, 'that is')
+    .replace(/\betc\./gi, 'et cetera')
+    .replace(/\bvs\./gi, 'versus')
+    .replace(/\bw\/o\b/gi, 'without')
+    .replace(/\bw\//gi, 'with ')
+    .replace(/(\d)\s*°\s*C\b/g, '$1 degrees Celsius')
+    .replace(/(\d)\s*°\s*F\b/g, '$1 degrees Fahrenheit')
+    .replace(/°/g, ' degrees')
+    .replace(/\s*&\s*/g, ' and ')
+    .replace(/\s*[→⇒➜]\s*/g, ' to ')
+    .replace(/\s*±\s*/g, ' plus or minus ')
+    .replace(/\s*≈\s*/g, ' approximately ')
+    .replace(/\s*≠\s*/g, ' not equal to ')
+    .replace(/\s*≤\s*/g, ' less than or equal to ')
+    .replace(/\s*≥\s*/g, ' greater than or equal to ')
+    .replace(/[©®™•▪▫◦‣▸▹●○■□✓✔✕✖★☆]/g, '')
+    .replace(/([A-Za-z0-9])_([A-Za-z0-9])/g, '$1 $2')
+    .replace(/[`*_~]/g, '');
+
+  // Collapse excess whitespace for natural prosody.
+  return s.replace(/\s+/g, ' ').trim();
+}
+
 // Resolve the bundled runtime relative to this module so the engine works both
 // in the offscreen document and inside a dedicated Web Worker.
 ort.env.wasm.wasmPaths = new URL('../vendor/ort/', import.meta.url).href;
@@ -32,6 +92,7 @@ export const WASM_THREADS = ISOLATED
 ort.env.wasm.numThreads = WASM_THREADS;
 ort.env.wasm.simd = true;
 ort.env.wasm.proxy = false;
+ort.env.wasm.initTimeout = 15000;
 ort.env.logLevel = 'error';
 
 async function cachedFetch(url, onProgress, shouldCache) {
@@ -39,7 +100,7 @@ async function cachedFetch(url, onProgress, shouldCache) {
   const hit = await cache.match(url);
   if (hit) {
     if (onProgress) onProgress({ loaded: 1, total: 1, cached: true });
-    return new Uint8Array(await hit.arrayBuffer());
+    return { bytes: new Uint8Array(await hit.arrayBuffer()), fromCache: true };
   }
 
   // `no-store` keeps the browser's HTTP cache from holding a second copy of the
@@ -61,20 +122,38 @@ async function cachedFetch(url, onProgress, shouldCache) {
       onProgress({ loaded, total, cached: false });
     }
   } else {
-    chunks.push(new Uint8Array(await response.arrayBuffer()));
-    loaded = chunks[0].byteLength;
+    const single = new Uint8Array(await response.arrayBuffer());
+    chunks.push(single);
+    loaded = single.byteLength;
     if (onProgress) onProgress({ loaded, total: total || loaded, cached: false });
   }
 
   if (shouldCache && !shouldCache()) throw new Error('Download cancelled');
-  const blob = new Blob(chunks, { type: 'application/octet-stream' });
-  await cache.put(url, new Response(blob, {
+  const bytes = new Uint8Array(loaded);
+  let offset = 0;
+  for (let i = 0; i < chunks.length; i++) {
+    bytes.set(chunks[i], offset);
+    offset += chunks[i].byteLength;
+    chunks[i] = null;
+  }
+  chunks.length = 0;
+
+  await cache.put(url, new Response(bytes, {
     headers: {
       'content-type': 'application/octet-stream',
       'content-length': String(loaded)
     }
   }));
-  return new Uint8Array(await blob.arrayBuffer());
+  return { bytes, fromCache: false };
+}
+
+async function evictCached(url) {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.delete(url);
+  } catch {
+    // Ignore cache eviction errors.
+  }
 }
 
 export class KokoroEngine {
@@ -97,17 +176,33 @@ export class KokoroEngine {
   async loadTokenizer(onProgress) {
     if (this.tokenizer) return this.tokenizer;
     const epoch = this.epoch;
-    const bytes = await cachedFetch(
-      `${BASE}tokenizer.json`,
+    const url = `${BASE}tokenizer.json`;
+    const { bytes, fromCache } = await cachedFetch(
+      url,
       (progress) => onProgress?.({ ...(progress || {}), phase: 'tokenizer' }),
       () => this.epoch === epoch
     );
     if (this.epoch !== epoch) throw new Error('Download cancelled');
-    const json = JSON.parse(new TextDecoder().decode(bytes));
+    let json;
+    try {
+      json = JSON.parse(new TextDecoder().decode(bytes));
+    } catch (error) {
+      if (fromCache) await evictCached(url);
+      throw error;
+    }
     const vocab = json.model.vocab;
-    const pattern = json.normalizer?.pattern?.Regex
-      ? new RegExp(json.normalizer.pattern.Regex.slice(1, -1), 'gu')
-      : null;
+    let pattern = null;
+    const rawRegex = json.normalizer?.pattern?.Regex;
+    if (typeof rawRegex === 'string' && rawRegex.length > 0) {
+      const body = rawRegex.startsWith('/') && rawRegex.endsWith('/') && rawRegex.length >= 2
+        ? rawRegex.slice(1, -1)
+        : rawRegex;
+      try {
+        pattern = new RegExp(body, 'gu');
+      } catch {
+        pattern = null;
+      }
+    }
     this.tokenizer = { vocab, pattern };
     return this.tokenizer;
   }
@@ -136,12 +231,19 @@ export class KokoroEngine {
     const epoch = this.epoch;
     await this.loadTokenizer(onProgress);
     if (this.epoch !== epoch) throw new Error('Download cancelled');
-    const bytes = await cachedFetch(`${BASE}${model.file}`, onProgress, () => this.epoch === epoch);
+    const url = `${BASE}${model.file}`;
+    const { bytes, fromCache } = await cachedFetch(url, onProgress, () => this.epoch === epoch);
     if (this.epoch !== epoch) throw new Error('Download cancelled');
-    const session = await ort.InferenceSession.create(bytes, {
-      executionProviders: ['wasm'],
-      graphOptimizationLevel: 'all'
-    });
+    let session;
+    try {
+      session = await ort.InferenceSession.create(bytes, {
+        executionProviders: ['wasm'],
+        graphOptimizationLevel: 'all'
+      });
+    } catch (error) {
+      if (fromCache) await evictCached(url);
+      throw error;
+    }
     if (this.epoch !== epoch) {
       try {
         await session.release();
@@ -168,9 +270,13 @@ export class KokoroEngine {
     const id = VOICES.some(v => v.id === voiceId) ? voiceId : 'af_heart';
     if (this.voices.has(id)) return this.voices.get(id);
     const epoch = this.epoch;
-    const bytes = await cachedFetch(`${BASE}voices/${id}.bin`, undefined, () => this.epoch === epoch);
+    const url = `${BASE}voices/${id}.bin`;
+    const { bytes, fromCache } = await cachedFetch(url, undefined, () => this.epoch === epoch);
     if (this.epoch !== epoch) throw new Error('Download cancelled');
-    if (bytes.byteLength % (STYLE_WIDTH * 4) !== 0) throw new Error(`Voice file ${id} is malformed`);
+    if (bytes.byteLength === 0 || bytes.byteLength % (STYLE_WIDTH * 4) !== 0) {
+      if (fromCache) await evictCached(url);
+      throw new Error(`Voice file ${id} is malformed`);
+    }
     const voice = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
     this.voices.set(id, voice);
     return voice;
@@ -188,8 +294,12 @@ export class KokoroEngine {
     return ids;
   }
 
-  async phonemes(text) {
-    const lines = await phonemize(text, 'en-us');
+  async phonemes(text, voiceId) {
+    const clean = normalizeForSpeech(text);
+    if (!clean) return '';
+    // `gmw/en` switches reliably from `en-us` in espeak-ng (whereas `en-gb` stays sticky).
+    const lang = voiceId && voiceId.startsWith('b') ? 'gmw/en' : 'en-us';
+    const lines = await phonemize(clean, lang);
     return lines.join(' ').replace(/\s+/g, ' ').trim();
   }
 
@@ -211,7 +321,7 @@ export class KokoroEngine {
     if (!this.ready) throw new Error('Speech engine is not loaded yet');
     if (signal?.aborted) return new Float32Array(0);
 
-    const phonemes = await this.phonemes(text);
+    const phonemes = await this.phonemes(text, voiceId);
     if (!phonemes) return new Float32Array(0);
     if (signal?.aborted) return new Float32Array(0);
 
@@ -243,7 +353,7 @@ export class KokoroEngine {
     if (ids.length <= 2) return new Float32Array(0);
 
     const voice = await this.loadVoice(voiceId);
-    const row = Math.min(ids.length, STYLE_ROWS - 1);
+    const row = Math.max(0, Math.min(ids.length - 2, STYLE_ROWS - 1));
     const style = voice.subarray(row * STYLE_WIDTH, row * STYLE_WIDTH + STYLE_WIDTH);
 
     if (signal?.aborted) return new Float32Array(0);
@@ -254,6 +364,30 @@ export class KokoroEngine {
     });
     const audio = result.waveform.data;
     return audio instanceof Float32Array ? audio : Float32Array.from(audio);
+  }
+
+  async evictModel(modelId, voiceId) {
+    this.epoch += 1;
+    const model = MODELS[modelId] || MODELS.compact;
+    const urls = [`${BASE}tokenizer.json`, `${BASE}${model.file}`];
+    if (voiceId) {
+      const id = VOICES.some((v) => v.id === voiceId) ? voiceId : 'af_heart';
+      urls.push(`${BASE}voices/${id}.bin`);
+      this.voices.delete(id);
+    }
+    if (this.modelId === model.id) {
+      if (this.session) {
+        try {
+          await this.session.release();
+        } catch {
+          // Ignore.
+        }
+      }
+      this.session = null;
+      this.modelId = null;
+    }
+    this.tokenizer = null;
+    await Promise.all(urls.map((url) => evictCached(url)));
   }
 
   async clearCache() {

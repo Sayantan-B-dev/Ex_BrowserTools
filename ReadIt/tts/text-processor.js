@@ -30,10 +30,13 @@
     const word = wordBefore(text, dotIndex).replace(/\.$/, '');
     if (!word) return false;
     if (ABBREVIATIONS.has(word)) return true;
-    // Single initials such as "J. K. Rowling".
-    if (/^[a-z]$/.test(word)) return true;
-    // Domain-like / dotted tokens such as "example.com".
+    // Single initials such as "J. K. Rowling" and dotted acronyms like "U.S.A.".
+    if (/^[a-z](?:\.[a-z])*$/.test(word)) return true;
     return false;
+  }
+
+  function isListMarker(text, start, dotIndex) {
+    return /^\s*\d{1,3}$/.test(text.slice(start, dotIndex));
   }
 
   function isDecimalPoint(text, dotIndex) {
@@ -110,7 +113,7 @@
       // paragraph break or at the very end of the text.
       const ellipsisEnds = ch !== '…' || atEnd || next === '\n';
       const sentenceEnds = followedByBreak && ellipsisEnds &&
-        !(ch === '.' && (isAbbreviation(text, i) || isDecimalPoint(text, i)));
+        !(ch === '.' && (isAbbreviation(text, i) || isDecimalPoint(text, i) || isListMarker(text, start, i)));
 
       if (sentenceEnds) {
         push(start, j);
@@ -188,8 +191,10 @@
     const spans = wordSpans(text);
     if (spans.length === 0) return [];
     if (spans.length <= maxWords && text.length <= maxChars) {
+      const trimmed = text.trim();
+      if (!trimmed || !HAS_SPEAKABLE.test(trimmed)) return [];
       return [{
-        text: text.trim(),
+        text: trimmed,
         start: sentence.start + (text.length - text.trimStart().length),
         end: sentence.start + text.trimEnd().length
       }];
