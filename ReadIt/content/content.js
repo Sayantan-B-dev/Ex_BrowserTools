@@ -14,7 +14,7 @@
   globalThis.__readitLoaded = true;
 
   const HIGHLIGHT_NAME = 'readit-sentence';
-  const ACTIVE_STATUSES = new Set(['loading', 'playing', 'paused']);
+  const ACTIVE_STATUSES = new Set(['loading', 'playing', 'paused', 'buffering']);
   const DEFAULT_HOTKEYS = {
     read: { ctrl: true, alt: false, shift: true, meta: false, key: 'Y' },
     toggle: { ctrl: true, alt: true, shift: false, meta: false, key: 'Y' },
@@ -26,10 +26,17 @@
     'LI', 'MAIN', 'NAV', 'OL', 'P', 'PRE', 'SECTION', 'TABLE', 'TBODY', 'TD', 'TFOOT',
     'TH', 'THEAD', 'TR', 'UL'
   ]);
+  const IGNORED_TAGS = new Set([
+    'SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'TEXTAREA', 'SELECT',
+    'AUDIO', 'VIDEO', 'CANVAS', 'IFRAME', 'OBJECT'
+  ]);
+  const ARTICLE_CHROME_TAGS = new Set(['NAV', 'HEADER', 'FOOTER', 'ASIDE']);
+  const HUD_SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
   let capture = null; // { id, text, sentences (chunks), segments }
   let sheet = null;
   let hotkeys = { ...DEFAULT_HOTKEYS };
+  let autoScroll = true;
   let selectionBusy = false;
 
   /* ------------------------------------------------------------- highlight */
@@ -110,6 +117,62 @@
     return new Promise((resolve) => setTimeout(resolve, 0));
   }
 
+  function isNodeVisible(node, visibilityCache, skipChrome = false) {
+    let el = node.parentElement;
+    while (el) {
+      if (visibilityCache.has(el)) {
+        if (!visibilityCache.get(el)) return false;
+        el = el.parentElement;
+        continue;
+      }
+      let visible = true;
+      if (IGNORED_TAGS.has(el.tagName) || el.hasAttribute('hidden') || (skipChrome && ARTICLE_CHROME_TAGS.has(el.tagName))) {
+        visible = false;
+      } else {
+        try {
+          const style = getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden') visible = false;
+        } catch {
+          // Ignore elements without computed styles.
+        }
+      }
+      visibilityCache.set(el, visible);
+      if (!visible) return false;
+      el = el.parentElement;
+    }
+    return true;
+  }
+
+  function readInputSelection() {
+    const el = document.activeElement;
+    if (!el || (el.tagName !== 'TEXTAREA' && el.tagName !== 'INPUT')) return null;
+    if (el.tagName === 'INPUT') {
+      const type = String(el.type || 'text').toLowerCase();
+      if (!['text', 'search', 'url', 'email', 'tel'].includes(type)) return null;
+    }
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    if (typeof start !== 'number' || typeof end !== 'number' || end <= start) return null;
+    const text = el.value.slice(start, end);
+    if (!text.trim()) return null;
+    const processor = globalThis.ReadItTextProcessor;
+    if (!processor) return null;
+    const chunks = typeof processor.splitChunks === 'function'
+      ? processor.splitChunks(text)
+      : processor.splitSentences(text);
+    if (!chunks || chunks.length === 0) return null;
+    const id = capture && capture.text === text ? capture.id : newId();
+    return {
+      id,
+      text,
+      sentences: chunks,
+      segments: [],
+      wordCount: processor.countWords(text),
+      title: document.title || location.hostname,
+      url: location.href
+    };
+  }
+
   /*
    * Parsing a huge selection (Ctrl+A on a long article) can involve tens of
    * thousands of text nodes. Yield every so often so the page never appears to
@@ -117,15 +180,18 @@
    */
   async function readSelection() {
     const selection = window.getSelection();
-    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+      return readInputSelection();
+    }
     // Clone so later clicks cannot collapse the range while we walk it.
     const range = selection.getRangeAt(0).cloneRange();
     const root = range.commonAncestorContainer.nodeType === Node.TEXT_NODE
       ? range.commonAncestorContainer.parentNode
       : range.commonAncestorContainer;
-    if (!root) return null;
+    if (!root) return readInputSelection();
 
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const visibilityCache = new Map();
     const segments = [];
     let text = '';
     let previousBlock = null;
@@ -133,6 +199,7 @@
     let visited = 0;
     while ((node = walker.nextNode())) {
       if (!node.nodeValue) continue;
+      if (!isNodeVisible(node, visibilityCache)) continue;
       let clip;
       try {
         clip = nodeClip(range, node);
@@ -140,15 +207,71 @@
         continue;
       }
       if (!clip) continue;
+      const piece = node.nodeValue.slice(clip.start, clip.end);
       const block = blockOf(node);
-      if (text && block !== previousBlock && !/\s$/.test(text)) text += '\n';
+      if (text.trim() && block !== previousBlock && !/\n\s*\n$/.test(text)) {
+        text += text.endsWith('\n') ? '\n' : '\n\n';
+      }
       segments.push({
         node,
         start: clip.start,
         end: clip.end,
         offset: text.length
       });
-      text += node.nodeValue.slice(clip.start, clip.end);
+      text += piece;
+      previousBlock = block;
+      if ((++visited & 1023) === 0) await yieldToMain();
+    }
+
+    if (!text.trim() || segments.length === 0) return readInputSelection();
+    const processor = globalThis.ReadItTextProcessor;
+    if (!processor) return null;
+    const chunks = typeof processor.splitChunks === 'function'
+      ? processor.splitChunks(text)
+      : processor.splitSentences(text);
+    if (!chunks || chunks.length === 0) return null;
+
+    // Keep the same id when the selection is unchanged so a reopened popup or a
+    // hotkey restart does not break highlighting for the in-progress reading.
+    const id = capture && capture.text === text ? capture.id : newId();
+    return {
+      id,
+      text,
+      sentences: chunks,
+      segments,
+      wordCount: processor.countWords(text),
+      title: document.title || location.hostname,
+      url: location.href
+    };
+  }
+
+  async function readArticle() {
+    const mainRoot = document.querySelector('article, [role="main"], main');
+    const root = mainRoot || document.body;
+    if (!root) return null;
+
+    const skipChrome = !mainRoot;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const visibilityCache = new Map();
+    const segments = [];
+    let text = '';
+    let previousBlock = null;
+    let node;
+    let visited = 0;
+    while ((node = walker.nextNode())) {
+      if (!node.nodeValue || !node.nodeValue.trim()) continue;
+      if (!isNodeVisible(node, visibilityCache, skipChrome)) continue;
+      const block = blockOf(node);
+      if (text.trim() && block !== previousBlock && !/\n\s*\n$/.test(text)) {
+        text += text.endsWith('\n') ? '\n' : '\n\n';
+      }
+      segments.push({
+        node,
+        start: 0,
+        end: node.nodeValue.length,
+        offset: text.length
+      });
+      text += node.nodeValue;
       previousBlock = block;
       if ((++visited & 1023) === 0) await yieldToMain();
     }
@@ -160,9 +283,6 @@
       ? processor.splitChunks(text)
       : processor.splitSentences(text);
     if (!chunks || chunks.length === 0) return null;
-
-    // Keep the same id when the selection is unchanged so a reopened popup or a
-    // hotkey restart does not break highlighting for the in-progress reading.
     const id = capture && capture.text === text ? capture.id : newId();
     return {
       id,
@@ -192,7 +312,7 @@
       endNode = segment.node;
       endOffset = segment.start + localEnd;
     }
-    if (!startNode || !endNode) return null;
+    if (!startNode || !endNode || !startNode.isConnected || !endNode.isConnected) return null;
     const range = document.createRange();
     try {
       range.setStart(startNode, Math.min(startOffset, startNode.nodeValue.length));
@@ -207,6 +327,23 @@
     if (globalThis.CSS && CSS.highlights) CSS.highlights.delete(HIGHLIGHT_NAME);
   }
 
+  function findScrollContainer(element) {
+    let cur = element;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      try {
+        const style = getComputedStyle(cur);
+        if ((style.overflowY === 'auto' || style.overflowY === 'scroll' || style.overflowY === 'overlay') &&
+          cur.scrollHeight > cur.clientHeight + 2) {
+          return cur;
+        }
+      } catch {
+        // Ignore.
+      }
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
   function highlight(index) {
     if (!capture || !capture.sentences[index]) return;
     if (!globalThis.CSS || !CSS.highlights || typeof Highlight !== 'function') return;
@@ -215,7 +352,24 @@
     ensureHighlightStyles();
     CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(range));
 
+    if (!autoScroll) return;
     const box = range.getBoundingClientRect();
+    if (box.width === 0 && box.height === 0) return;
+
+    const anchor = range.startContainer.nodeType === Node.ELEMENT_NODE
+      ? range.startContainer
+      : range.startContainer.parentElement;
+    const container = findScrollContainer(anchor);
+    if (container) {
+      const rect = container.getBoundingClientRect();
+      const inView = box.top >= rect.top && box.bottom <= rect.bottom;
+      if (!inView) {
+        const target = container.scrollTop + (box.top - rect.top) - rect.height * 0.35;
+        container.scrollTo({ top: Math.max(0, target), behavior: 'smooth' });
+      }
+      return;
+    }
+
     const viewport = window.innerHeight || document.documentElement.clientHeight;
     const inView = box.top >= 0 && box.bottom <= viewport;
     if (!inView) {
@@ -226,7 +380,10 @@
 
   /* ------------------------------------------------------------------- HUD */
 
-  const hud = { host: null, root: null, pill: null, msg: null, fill: null, hideTimer: null, state: null };
+  const hud = {
+    host: null, root: null, pill: null, msg: null, fill: null,
+    controls: null, toggleBtn: null, speedBtn: null, hideTimer: null, state: null
+  };
 
   function ensureHud() {
     if (hud.host && hud.host.isConnected) return hud;
@@ -246,17 +403,17 @@
     const css = `
       .pill {
         pointer-events: auto;
-        width: 188px;
+        width: 244px;
         display: flex;
-        align-items: center;
-        gap: 9px;
+        flex-direction: column;
+        gap: 6px;
         padding: 9px 10px 11px;
-        border-radius: 10px;
-        background: rgba(26, 22, 19, 0.94);
+        border-radius: 11px;
+        background: rgba(26, 22, 19, 0.95);
         color: #fdf7ef;
         font-size: 12px;
         line-height: 1.25;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.36);
         position: relative;
         overflow: hidden;
         cursor: pointer;
@@ -265,6 +422,7 @@
         transition: opacity 160ms ease, transform 160ms ease;
       }
       .pill.visible { opacity: 1; transform: translateY(0); }
+      .top { display: flex; align-items: center; gap: 8px; min-width: 0; }
       .spinner {
         width: 14px; height: 14px; flex: none;
         border-radius: 50%;
@@ -288,16 +446,41 @@
       .pill.paused .label { color: #ffcf6b; }
       .pill.done .label { color: #7bd88f; }
       .pill.error .label { color: #ff7a68; }
-      .msg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
+      .msg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .controls {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+        padding-top: 2px;
+      }
+      .pill.playing .controls,
+      .pill.paused .controls,
+      .pill.buffering .controls { display: flex; }
+      .ctrl-group { display: flex; align-items: center; gap: 4px; }
+      .btn {
+        pointer-events: auto;
+        border: 0;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.1);
+        color: #fdf7ef;
+        font-size: 11px;
+        line-height: 1;
+        padding: 4px 7px;
+        cursor: pointer;
+      }
+      .btn:hover { background: rgba(255, 255, 255, 0.22); }
+      .speed { font-variant-numeric: tabular-nums; font-size: 10.5px; color: #ffd9b8; }
       .stop {
         pointer-events: auto; flex: none; width: 18px; height: 18px;
         border: 0; border-radius: 5px; padding: 0;
         background: rgba(255, 255, 255, 0.14); color: #fdf7ef;
         font-size: 13px; line-height: 18px; cursor: pointer;
-        opacity: 0; transition: opacity 120ms ease;
+        opacity: 0.78; transition: opacity 120ms ease, background 120ms ease;
       }
-      .pill:hover .stop { opacity: 1; }
-      .stop:hover { background: rgba(255, 122, 104, 0.8); }
+      .pill:hover .stop,
+      .stop:focus-visible { opacity: 1; }
+      .stop:hover { background: rgba(255, 122, 104, 0.85); }
       .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, 0.16); }
       .fill {
         display: block; height: 100%; width: 0; background: #ffb27a;
@@ -325,21 +508,59 @@
 
     const pill = document.createElement('div');
     pill.className = 'pill';
-    pill.innerHTML = '<span class="spinner"></span><span class="text"><span class="label">ReadIt</span><span class="msg"></span></span><button class="stop" type="button" title="Stop reading">×</button><span class="bar"><span class="fill"></span></span>';
+    pill.innerHTML = [
+      '<div class="top">',
+      '  <span class="spinner"></span>',
+      '  <span class="text"><span class="label">ReadIt</span><span class="msg"></span></span>',
+      '  <button class="stop" type="button" title="Stop reading" aria-label="Stop reading">×</button>',
+      '</div>',
+      '<div class="controls">',
+      '  <div class="ctrl-group">',
+      '    <button class="btn prev" type="button" title="Previous part" aria-label="Previous part">‹</button>',
+      '    <button class="btn toggle" type="button" title="Play or pause" aria-label="Play or pause">❚❚</button>',
+      '    <button class="btn next" type="button" title="Next part" aria-label="Next part">›</button>',
+      '  </div>',
+      '  <button class="btn speed" type="button" title="Cycle reading speed" aria-label="Cycle reading speed">1×</button>',
+      '</div>',
+      '<span class="bar"><span class="fill"></span></span>'
+    ].join('');
     root.appendChild(pill);
 
     const msg = pill.querySelector('.msg');
     const fill = pill.querySelector('.fill');
     const stopButton = pill.querySelector('.stop');
+    const prevButton = pill.querySelector('.prev');
+    const toggleButton = pill.querySelector('.toggle');
+    const nextButton = pill.querySelector('.next');
+    const speedButton = pill.querySelector('.speed');
 
     pill.addEventListener('click', (event) => {
-      if (event.target === stopButton) {
+      const target = event.target;
+      if (target === stopButton) {
         event.stopPropagation();
         requestStop();
         return;
       }
+      if (target === prevButton) {
+        event.stopPropagation();
+        sendRuntime({ type: 'readit:skip', delta: -1 });
+        return;
+      }
+      if (target === nextButton) {
+        event.stopPropagation();
+        sendRuntime({ type: 'readit:skip', delta: 1 });
+        return;
+      }
+      if (target === speedButton) {
+        event.stopPropagation();
+        const current = (hud.state && Number(hud.state.speed)) || 1;
+        const idx = HUD_SPEEDS.findIndex((s) => Math.abs(s - current) < 0.01);
+        const nextSpeed = HUD_SPEEDS[(idx + 1) % HUD_SPEEDS.length];
+        sendRuntime({ type: 'readit:set-speed', speed: nextSpeed });
+        return;
+      }
       const status = hud.state && hud.state.status;
-      if (status === 'playing' || status === 'paused' || status === 'buffering') {
+      if (target === toggleButton || status === 'playing' || status === 'paused' || status === 'buffering') {
         sendRuntime({ type: 'readit:toggle' });
       }
     });
@@ -350,6 +571,8 @@
     hud.pill = pill;
     hud.msg = msg;
     hud.fill = fill;
+    hud.toggleBtn = toggleButton;
+    hud.speedBtn = speedButton;
     return hud;
   }
 
@@ -376,11 +599,14 @@
       hud.fill.style.width = `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%`;
     }
     hud.msg.textContent = message || '';
+    if (hud.toggleBtn) hud.toggleBtn.textContent = kind === 'paused' ? '▶' : '❚❚';
+    if (hud.speedBtn && hud.state && hud.state.speed) hud.speedBtn.textContent = `${hud.state.speed}×`;
   }
 
   function updateHud(state) {
     hud.state = state || null;
     if (!state || state.status === 'idle') {
+      clearHighlight();
       hideHud();
       return;
     }
@@ -406,11 +632,13 @@
       return;
     }
     if (state.status === 'done') {
+      clearHighlight();
       showHud('done', 'Finished reading', 1);
       scheduleHide(2600);
       return;
     }
     if (state.status === 'error') {
+      clearHighlight();
       showHud('error', state.error || 'Something went wrong', 0);
       scheduleHide(10000);
     }
@@ -463,6 +691,7 @@
 
   function onKeyDown(event) {
     if (event.repeat || event.isComposing) return;
+    if (event.getModifierState && event.getModifierState('AltGraph')) return;
     const key = keyFromEvent(event);
     if (!key) return;
     if (matchesHotkey(event, hotkeys.read)) {
@@ -503,15 +732,26 @@
   async function triggerRead() {
     if (selectionBusy) return;
     selectionBusy = true;
-    showHud('loading', 'Reading the selection…', null);
+    const priorState = hud.state;
+    const priorActive = Boolean(priorState && ACTIVE_STATUSES.has(priorState.status));
+    if (!priorActive) showHud('loading', 'Reading the selection…', null);
     try {
       const result = await readSelection();
       if (!result) {
         logEvent('warn', 'hotkey:empty', {});
         showHud('error', 'Select some text first', 0);
-        scheduleHide(3200);
+        if (priorActive) {
+          clearTimeout(hud.hideTimer);
+          hud.hideTimer = setTimeout(() => {
+            if (hud.state && ACTIVE_STATUSES.has(hud.state.status)) updateHud(hud.state);
+            else hideHud();
+          }, 2000);
+        } else {
+          scheduleHide(3200);
+        }
         return;
       }
+      if (priorActive) showHud('loading', 'Reading the selection…', null);
       capture = { id: result.id, text: result.text, sentences: result.sentences, segments: result.segments };
       ensureHighlightStyles();
       logEvent('info', 'hotkey:selection', {
@@ -534,7 +774,10 @@
         scheduleHide(6000);
       }
     } catch (error) {
-      const message = String((error && error.message) || error);
+      const raw = String((error && error.message) || error);
+      const message = /Extension context invalidated/i.test(raw)
+        ? 'Reload this tab to reconnect ReadIt'
+        : raw;
       logEvent('error', 'hotkey:error', { message });
       showHud('error', message, 0);
       scheduleHide(6000);
@@ -549,9 +792,10 @@
 
   try {
     chrome.storage.local
-      .get({ hotkeys: DEFAULT_HOTKEYS })
-      .then(({ hotkeys: stored }) => {
+      .get({ hotkeys: DEFAULT_HOTKEYS, autoScroll: true })
+      .then(({ hotkeys: stored, autoScroll: follow }) => {
         hotkeys = normalizeHotkeys(stored);
+        autoScroll = follow !== false;
       })
       .catch(() => {});
   } catch {
@@ -561,6 +805,7 @@
   try {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area === 'local' && changes.hotkeys) hotkeys = normalizeHotkeys(changes.hotkeys.newValue);
+      if (area === 'local' && changes.autoScroll) autoScroll = changes.autoScroll.newValue !== false;
     });
   } catch {
     // Ignore.
@@ -617,6 +862,28 @@
             });
           } else {
             sendResponse({ ok: false, reason: 'no-selection' });
+          }
+        })
+        .catch((error) => sendResponse({ ok: false, error: String((error && error.message) || error) }));
+      return true;
+    }
+
+    if (message.type === 'readit:get-article') {
+      readArticle()
+        .then((result) => {
+          if (result) {
+            ensureHighlightStyles();
+            capture = { id: result.id, text: result.text, sentences: result.sentences, segments: result.segments };
+            sendResponse({
+              ok: true,
+              id: result.id,
+              sentences: result.sentences,
+              wordCount: result.wordCount,
+              title: result.title,
+              url: result.url
+            });
+          } else {
+            sendResponse({ ok: false, reason: 'no-article' });
           }
         })
         .catch((error) => sendResponse({ ok: false, error: String((error && error.message) || error) }));
