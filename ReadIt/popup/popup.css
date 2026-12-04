@@ -110,6 +110,13 @@ h1 {
   white-space: pre-wrap;
 }
 
+.selection-actions {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .link {
   border: 0;
   background: none;
@@ -128,7 +135,27 @@ h1 {
 
 .transport {
   display: flex;
-  gap: 8px;
+  gap: 6px;
+}
+
+.nav-btn {
+  width: 36px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fffdf9;
+  color: var(--ink-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.nav-btn:disabled {
+  color: #c6b9a9;
+  cursor: not-allowed;
+}
+
+.nav-btn:hover:not(:disabled) {
+  border-color: #c9b8a4;
+  color: var(--accent);
 }
 
 .play {
@@ -305,6 +332,23 @@ button:focus-visible {
   font-weight: 600;
 }
 
+.check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.check input {
+  accent-color: var(--accent);
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  cursor: pointer;
+}
+
 .footnote {
   font-size: 10.5px;
   color: #8b7f72;
@@ -379,6 +423,13 @@ button:focus-visible {
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+}
+
+.storage-actions {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: none;
 }
 
 .storage-status {
@@ -494,4 +545,61 @@ button:focus-visible {
 
 .log-row.error .log-data {
   color: #8a3a2a;
+}
+
+.supported {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.supported summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  list-style: none;
+}
+
+.supported summary::-webkit-details-marker {
+  display: none;
+}
+
+.supported summary::before {
+  content: "▸ ";
+  color: var(--accent);
+}
+
+.supported[open] summary::before {
+  content: "▾ ";
+}
+
+.supported-body {
+  margin-top: 7px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fffdf9;
+  display: grid;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.supported-body p {
+  margin: 0;
+}
+
+.supported-body code {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  background: var(--paper-deep);
+  padding: 1px 4px;
+  border-radius: 4px;
 }

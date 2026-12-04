@@ -1,7 +1,7 @@
 import { MODELS, VOICES } from '../tts/voices.js';
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
-const DEFAULT_SETTINGS = { voice: 'af_heart', speed: 1, model: 'compact' };
+const DEFAULT_SETTINGS = { voice: 'af_heart', speed: 1, model: 'compact', autoScroll: true };
 const DEFAULT_HOTKEYS = {
   read: { ctrl: true, alt: false, shift: true, meta: false, key: 'Y' },
   toggle: { ctrl: true, alt: true, shift: false, meta: false, key: 'Y' },
@@ -18,15 +18,19 @@ const els = {
   wordCount: document.getElementById('word-count'),
   preview: document.getElementById('preview'),
   refresh: document.getElementById('refresh'),
+  readPage: document.getElementById('read-page'),
+  prev: document.getElementById('prev'),
   play: document.getElementById('play'),
   playGlyph: document.getElementById('play-glyph'),
   playLabel: document.getElementById('play-label'),
+  next: document.getElementById('next'),
   stop: document.getElementById('stop'),
   status: document.getElementById('status'),
   barFill: document.getElementById('bar-fill'),
   statusText: document.getElementById('status-text'),
   voice: document.getElementById('voice'),
   model: document.getElementById('model'),
+  autoScroll: document.getElementById('auto-scroll'),
   speeds: document.getElementById('speeds'),
   hotkeyRead: document.getElementById('hotkey-read'),
   hotkeyToggle: document.getElementById('hotkey-toggle'),
@@ -34,6 +38,7 @@ const els = {
   resetHotkeys: document.getElementById('reset-hotkeys'),
   storageStatus: document.getElementById('storage-status'),
   storageNote: document.getElementById('storage-note'),
+  downloadModel: document.getElementById('download-model'),
   deleteModel: document.getElementById('delete-model'),
   logsPanel: document.getElementById('logs-panel'),
   logList: document.getElementById('log-list'),
@@ -47,11 +52,14 @@ const state = {
   selection: null,
   selectionError: '',
   reading: null,
+  otherReading: null,
   tabId: null,
   tabTitle: '',
   logs: [],
   recording: null,
-  captureHandler: null
+  captureHandler: null,
+  captureBlur: null,
+  cacheInfo: null
 };
 
 /* ---------------------------------------------------------------- messaging */
@@ -135,10 +143,26 @@ function buildOptions() {
 function syncControls() {
   els.voice.value = state.settings.voice;
   els.model.value = state.settings.model;
+  if (els.autoScroll) els.autoScroll.checked = state.settings.autoScroll !== false;
   for (const button of els.speeds.children) {
     const value = Number(button.textContent.replace('×', ''));
     button.setAttribute('aria-pressed', String(Math.abs(value - state.settings.speed) < 0.001));
   }
+}
+
+function estimateSeconds(words, speed) {
+  const count = Number(words) || 0;
+  if (count <= 0) return 0;
+  const wpm = 155 * (Number(speed) || 1);
+  return Math.max(1, Math.round((count / wpm) * 60));
+}
+
+function formatDuration(seconds) {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${s}s`;
+  const mins = Math.floor(s / 60);
+  const rem = s % 60;
+  return rem ? `${mins}m ${rem}s` : `${mins}m`;
 }
 
 function setStatus(kind, text) {
@@ -156,7 +180,9 @@ function renderSelection() {
   if (state.selection) {
     els.pageTitle.textContent = state.selection.title || 'Current page';
     const stale = state.selection.stale ? ' · last selection' : '';
-    els.wordCount.textContent = `${state.selection.wordCount} words · ${state.selection.sentences.length} parts${stale}`;
+    const eta = estimateSeconds(state.selection.wordCount, state.settings.speed);
+    const etaText = eta ? ` · ~${formatDuration(eta)}` : '';
+    els.wordCount.textContent = `${state.selection.wordCount} words · ${state.selection.sentences.length} parts${etaText}${stale}`;
     els.preview.textContent = state.selection.preview;
   } else if (state.tabTitle) {
     els.pageTitle.textContent = state.tabTitle;
@@ -172,20 +198,35 @@ function canReplay(reading) {
 function render() {
   const reading = state.reading;
   const canStart = Boolean(state.selection);
+  const busy = Boolean(reading && ACTIVE.has(reading.status)) ||
+    Boolean(state.otherReading && ACTIVE.has(state.otherReading.status));
+  if (els.downloadModel) els.downloadModel.disabled = busy;
 
   renderSelection();
 
   if (!reading || reading.status === 'idle') {
+    els.prev.disabled = true;
+    els.next.disabled = true;
     els.play.disabled = !canStart;
     els.playGlyph.textContent = '▶';
     els.playLabel.textContent = 'Read aloud';
+    if (state.otherReading && ACTIVE.has(state.otherReading.status)) {
+      const title = state.otherReading.title ? `: ${state.otherReading.title}` : '';
+      const label = state.otherReading.status === 'paused' ? 'Paused in another tab' : 'Reading in another tab';
+      els.stop.disabled = false;
+      setStatus(state.otherReading.status, `${label}${title}`);
+      setProgress(state.otherReading.progress || 0, state.otherReading.status === 'loading');
+      return;
+    }
     els.stop.disabled = true;
-    setStatus('idle', canStart ? 'Ready when you are.' : 'Select some text on the page to begin.');
+    setStatus('idle', canStart ? 'Ready when you are.' : 'Select text, right-click a page, or use Read main page.');
     setProgress(0, false);
     return;
   }
 
   if (reading.status === 'loading') {
+    els.prev.disabled = true;
+    els.next.disabled = true;
     els.play.disabled = true;
     els.playGlyph.textContent = '…';
     els.playLabel.textContent = 'Preparing';
@@ -205,6 +246,11 @@ function render() {
         ? (index + 1) / total
         : 0;
     const percent = Math.round(ratio * 100);
+    const words = reading.wordCount || (state.selection && state.selection.wordCount) || 0;
+    const remainingSec = words ? Math.round(estimateSeconds(words, state.settings.speed) * Math.max(0, 1 - ratio)) : 0;
+    const leftText = remainingSec > 0 ? ` · ~${formatDuration(remainingSec)} left` : '';
+    els.prev.disabled = index <= 0;
+    els.next.disabled = total ? index >= total - 1 : false;
     els.play.disabled = false;
     els.playGlyph.textContent = reading.status === 'paused' ? '▶' : '❚❚';
     els.playLabel.textContent = reading.status === 'paused' ? 'Resume' : 'Pause';
@@ -212,15 +258,17 @@ function render() {
     setProgress(ratio, false);
     const where = total ? ` · part ${Math.min(index + 1, total)} of ${total}` : '';
     const label = reading.status === 'paused'
-      ? `Paused · ${percent}%${where}`
+      ? `Paused · ${percent}%${where}${leftText}`
       : reading.status === 'buffering'
-        ? `Buffering · ${percent}%${where}`
-        : `Playing · ${percent}%${where}`;
+        ? `Buffering · ${percent}%${where}${leftText}`
+        : `Playing · ${percent}%${where}${leftText}`;
     setStatus(reading.status, label);
     return;
   }
 
   if (reading.status === 'done') {
+    els.prev.disabled = true;
+    els.next.disabled = true;
     els.play.disabled = !canStart && !canReplay(reading);
     els.playGlyph.textContent = '▶';
     els.playLabel.textContent = 'Read again';
@@ -232,6 +280,8 @@ function render() {
     return;
   }
 
+  els.prev.disabled = true;
+  els.next.disabled = true;
   els.play.disabled = !canStart;
   els.playGlyph.textContent = '▶';
   els.playLabel.textContent = 'Try again';
@@ -313,12 +363,20 @@ function endCapture() {
     window.removeEventListener('keydown', state.captureHandler, true);
     state.captureHandler = null;
   }
+  if (state.captureBlur) {
+    window.removeEventListener('blur', state.captureBlur);
+    state.captureBlur = null;
+  }
   state.recording = null;
   renderHotkeys();
 }
 
+function sameHotkey(a, b) {
+  return Boolean(a && b && a.ctrl === b.ctrl && a.alt === b.alt && a.shift === b.shift && a.meta === b.meta && a.key === b.key);
+}
+
 function beginCapture(name) {
-  if (state.captureHandler) window.removeEventListener('keydown', state.captureHandler, true);
+  endCapture();
   state.recording = name;
   renderHotkeys();
   const handler = (event) => {
@@ -328,26 +386,34 @@ function beginCapture(name) {
       endCapture();
       return;
     }
+    if (event.getModifierState && event.getModifierState('AltGraph')) return;
     const key = keyFromEvent(event);
     if (!key) return; // Wait for a non-modifier key.
     // Require a real modifier so normal typing can never trigger reading.
     if (!event.ctrlKey && !event.altKey && !event.metaKey) return;
-    state.hotkeys = {
-      ...state.hotkeys,
-      [name]: {
-        ctrl: event.ctrlKey,
-        alt: event.altKey,
-        shift: event.shiftKey,
-        meta: event.metaKey,
-        key
-      }
+    const nextHotkey = {
+      ctrl: event.ctrlKey,
+      alt: event.altKey,
+      shift: event.shiftKey,
+      meta: event.metaKey,
+      key
     };
+    const next = { ...state.hotkeys };
+    for (const other of Object.keys(next)) {
+      if (other !== name && sameHotkey(next[other], nextHotkey)) {
+        next[other] = state.hotkeys[name];
+      }
+    }
+    next[name] = nextHotkey;
+    state.hotkeys = next;
     endCapture();
     chrome.storage.local.set({ hotkeys: state.hotkeys }).catch(() => {});
     renderHotkeys();
   };
   state.captureHandler = handler;
+  state.captureBlur = () => endCapture();
   window.addEventListener('keydown', handler, true);
+  window.addEventListener('blur', state.captureBlur);
 }
 
 function resetHotkeys() {
@@ -399,7 +465,8 @@ function renderLogs() {
 /* ----------------------------------------------------------------- storage */
 
 function formatBytes(bytes) {
-  if (!bytes) return '0 MB';
+  if (!bytes) return '0 KB';
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
   return `${Math.round(bytes / (1024 * 1024))} MB`;
 }
@@ -408,9 +475,9 @@ async function readCacheInfo() {
   if (!('caches' in self)) return { supported: false };
   const cache = await caches.open(CACHE_NAME);
   const requests = await cache.keys();
-  const modelUrls = new Set(Object.values(MODELS).map((model) => `${MODEL_BASE}${model.file}`));
+  const urlToModel = new Map(Object.values(MODELS).map((model) => [`${MODEL_BASE}${model.file}`, model.id]));
+  const models = new Set();
   let bytes = 0;
-  let hasModel = false;
   let hasTokenizer = false;
   let voices = 0;
   for (const request of requests) {
@@ -418,39 +485,95 @@ async function readCacheInfo() {
     if (!response) continue;
     bytes += Number(response.headers.get('content-length')) || 0;
     const url = request.url;
-    if (modelUrls.has(url)) hasModel = true;
+    if (urlToModel.has(url)) models.add(urlToModel.get(url));
     else if (url.endsWith('/tokenizer.json')) hasTokenizer = true;
     else if (url.includes('/voices/')) voices += 1;
   }
-  return { supported: true, count: requests.length, bytes, hasModel, hasTokenizer, voices };
+  return {
+    supported: true,
+    count: requests.length,
+    bytes,
+    models,
+    hasModel: models.size > 0,
+    hasTokenizer,
+    voices
+  };
 }
 
 async function refreshCache() {
+  const busy = Boolean(state.reading && ACTIVE.has(state.reading.status)) ||
+    Boolean(state.otherReading && ACTIVE.has(state.otherReading.status));
   try {
     const info = await readCacheInfo();
+    state.cacheInfo = info;
     if (!info.supported) {
       els.storageStatus.textContent = 'Model storage is not available.';
+      els.downloadModel.disabled = true;
       els.deleteModel.disabled = true;
       return;
     }
-    if (info.hasModel) {
-      els.storageStatus.textContent = `Model ready · ${formatBytes(info.bytes)} on disk`;
+    const selectedModel = MODELS[state.settings.model] || MODELS.compact;
+    const selectedShort = selectedModel.id === 'fast' ? '32-bit' : '8-bit';
+    const hasSelected = info.models.has(selectedModel.id);
+    const sizeMb = Math.round(selectedModel.bytes / (1024 * 1024));
+    els.downloadModel.disabled = busy;
+    if (hasSelected) {
+      els.storageStatus.textContent = `${selectedShort} ready · ${formatBytes(info.bytes)} on disk`;
+      els.downloadModel.textContent = 'Redownload';
+      els.deleteModel.disabled = false;
+    } else if (info.hasModel) {
+      els.storageStatus.textContent = `${selectedShort} not cached (${sizeMb} MB) · ${formatBytes(info.bytes)} on disk`;
+      els.downloadModel.textContent = 'Download';
       els.deleteModel.disabled = false;
     } else if (info.count > 0) {
       els.storageStatus.textContent = `Partial download · ${formatBytes(info.bytes)}`;
+      els.downloadModel.textContent = 'Redownload';
       els.deleteModel.disabled = false;
     } else {
-      els.storageStatus.textContent = 'Model not downloaded yet (88 MB once).';
-      els.deleteModel.disabled = true;
+      els.storageStatus.textContent = `${selectedShort} not downloaded yet (${sizeMb} MB once).`;
+      els.downloadModel.textContent = 'Download';
+      els.deleteModel.disabled = busy ? false : true;
     }
   } catch {
     els.storageStatus.textContent = 'Could not read model storage.';
+    els.downloadModel.disabled = busy;
     els.deleteModel.disabled = true;
+  }
+}
+
+async function downloadOrRedownloadModel() {
+  const info = state.cacheInfo;
+  const force = Boolean(info && (info.models.has(state.settings.model) || info.count > 0));
+  els.downloadModel.disabled = true;
+  state.reading = {
+    status: 'loading',
+    id: `model-${Date.now()}`,
+    tabId: null,
+    title: '',
+    model: state.settings.model,
+    voice: state.settings.voice,
+    index: -1,
+    total: 0,
+    progress: 0,
+    loadingProgress: null,
+    detail: force ? 'Clearing old model and redownloading…' : 'Starting model download…'
+  };
+  render();
+  const response = await send('download-model', {
+    model: state.settings.model,
+    voice: state.settings.voice,
+    force
+  });
+  if (!response.ok) {
+    state.reading = { status: 'error', error: response.error || 'Could not download model.' };
+    render();
+    await refreshCache();
   }
 }
 
 async function deleteModel() {
   els.deleteModel.disabled = true;
+  els.downloadModel.disabled = true;
   els.storageStatus.textContent = 'Deleting downloaded model…';
   try {
     if (await offscreenExists()) await send('clear-model');
@@ -461,6 +584,10 @@ async function deleteModel() {
     await caches.delete(CACHE_NAME);
   } catch {
     // Ignore; the status below reflects what actually remains.
+  }
+  if (state.reading && ACTIVE.has(state.reading.status)) {
+    state.reading = null;
+    render();
   }
   await refreshCache();
 }
@@ -475,19 +602,28 @@ async function loadSelection() {
     render();
     return;
   }
-  const tab = await new Promise((resolve) => chrome.tabs.get(state.tabId, resolve));
+  const tab = await new Promise((resolve) => chrome.tabs.get(state.tabId, (info) => {
+    void chrome.runtime.lastError;
+    resolve(info || null);
+  }));
   state.tabTitle = tab && tab.title ? tab.title : '';
   const url = tab && tab.url ? tab.url : '';
-  if (/^(chrome|edge|about|devtools|chrome-extension|view-source):/i.test(url) || url.startsWith('https://chromewebstore.google.com')) {
+  if (/^(chrome|edge|brave|vivaldi|opera|about|devtools|chrome-extension|view-source):/i.test(url) ||
+      url.startsWith('https://chromewebstore.google.com') ||
+      url.startsWith('https://chrome.google.com/webstore') ||
+      url.startsWith('https://microsoftedge.microsoft.com/addons')) {
     state.selectionError = 'This page cannot be read. Open a normal website and try again.';
     render();
     return;
   }
 
   let response = await sendToTab(state.tabId, { type: 'readit:get-selection' });
+  let blockedPage = false;
   if (missingReceiver(response)) {
     if (await ensureInjected(state.tabId)) {
       response = await sendToTab(state.tabId, { type: 'readit:get-selection' });
+    } else {
+      blockedPage = true;
     }
   }
   if (!response.ok && response.reason === 'no-selection') {
@@ -497,13 +633,16 @@ async function loadSelection() {
     if (last && last.ok) response = last;
   }
   if (!response.ok) {
-    state.selectionError = response.error || 'Select some text, then press Read aloud.';
-    if (response.reason === 'no-selection') {
+    if (blockedPage || missingReceiver(response)) {
+      state.selectionError = 'This page cannot be read. Open a normal website and try again.';
+    } else if (response.reason === 'no-selection') {
       state.selectionError = 'Nothing selected. Select a paragraph on the page first.';
+    } else {
+      state.selectionError = response.error || 'Select some text, then press Read aloud.';
     }
     state.selection = null;
   } else {
-    const text = response.sentences.map((chunk) => chunk.text).join(' ');
+    const text = response.sentences.map((chunk) => chunk.text).join(' ').replace(/\s+/g, ' ').trim();
     state.selection = {
       id: response.id,
       sentences: response.sentences,
@@ -514,6 +653,31 @@ async function loadSelection() {
     };
   }
   render();
+}
+
+async function readMainPage() {
+  if (typeof state.tabId !== 'number') return;
+  let response = await sendToTab(state.tabId, { type: 'readit:get-article' });
+  if (missingReceiver(response) && (await ensureInjected(state.tabId))) {
+    response = await sendToTab(state.tabId, { type: 'readit:get-article' });
+  }
+  if (!response || !response.ok) {
+    state.selectionError = 'No readable English text found on this page.';
+    state.selection = null;
+    render();
+    return;
+  }
+  const text = response.sentences.map((chunk) => chunk.text).join(' ').replace(/\s+/g, ' ').trim();
+  state.selectionError = '';
+  state.selection = {
+    id: response.id,
+    sentences: response.sentences,
+    wordCount: response.wordCount,
+    title: response.title,
+    stale: false,
+    preview: text.length > 260 ? `${text.slice(0, 260)}…` : text
+  };
+  await startReading();
 }
 
 async function replayReading() {
@@ -529,7 +693,11 @@ async function replayReading() {
     error: ''
   };
   render();
-  const response = await send('replay');
+  const response = await send('replay', {
+    voice: state.settings.voice,
+    model: state.settings.model,
+    speed: state.settings.speed
+  });
   if (!response.ok) {
     state.reading = { ...previous, status: 'error', error: response.error || 'Could not restart the reading.' };
     render();
@@ -576,8 +744,14 @@ async function startReading() {
 async function changeSpeed(speed) {
   state.settings.speed = speed;
   syncControls();
+  render();
   await chrome.storage.local.set({ speed });
   if (state.reading && ACTIVE.has(state.reading.status)) await send('set-speed', { speed });
+}
+
+async function changeAutoScroll(enabled) {
+  state.settings.autoScroll = Boolean(enabled);
+  await chrome.storage.local.set({ autoScroll: state.settings.autoScroll });
 }
 
 async function changeVoice(voice) {
@@ -589,14 +763,17 @@ async function changeVoice(voice) {
 async function changeModel(model) {
   state.settings.model = model;
   await chrome.storage.local.set({ model });
+  refreshCache();
   if (state.reading && ACTIVE.has(state.reading.status)) await send('set-model', { model });
 }
 
 function applyReading(reading) {
   state.reading = reading && reading.status !== 'idle' ? reading : null;
-  if (state.reading && state.reading.voice) state.settings.voice = state.reading.voice;
-  if (state.reading && state.reading.speed) state.settings.speed = state.reading.speed;
-  if (state.reading && state.reading.model) state.settings.model = state.reading.model;
+  if (state.reading && ACTIVE.has(state.reading.status)) {
+    if (state.reading.voice) state.settings.voice = state.reading.voice;
+    if (state.reading.speed) state.settings.speed = state.reading.speed;
+    if (state.reading.model) state.settings.model = state.reading.model;
+  }
   syncControls();
   render();
   if (state.reading && state.reading.status === 'error') {
@@ -624,15 +801,22 @@ function wire() {
     else if (reading.status === 'paused') await send('resume');
   });
 
+  els.prev.addEventListener('click', () => send('skip', { delta: -1 }));
+  els.next.addEventListener('click', () => send('skip', { delta: 1 }));
+
   els.stop.addEventListener('click', async () => {
     state.reading = null;
+    state.otherReading = null;
     render();
     await send('stop');
   });
 
   els.refresh.addEventListener('click', () => loadSelection());
+  els.readPage.addEventListener('click', () => readMainPage());
   els.voice.addEventListener('change', () => changeVoice(els.voice.value));
   els.model.addEventListener('change', () => changeModel(els.model.value));
+  els.autoScroll.addEventListener('change', () => changeAutoScroll(els.autoScroll.checked));
+  els.downloadModel.addEventListener('click', () => downloadOrRedownloadModel());
   els.deleteModel.addEventListener('click', () => deleteModel());
 
   els.hotkeyRead.addEventListener('click', () => beginCapture('read'));
@@ -654,13 +838,17 @@ function wire() {
     if (area === 'session') {
       if (changes[STATE_KEY]) {
         const value = changes[STATE_KEY].newValue || null;
-        // Ignore readings that belong to another tab.
+        // Ignore readings that belong to another tab, except to show an active-elsewhere hint.
         const relevant = !value || typeof value.tabId !== 'number' || value.tabId === state.tabId;
         if (relevant) {
+          state.otherReading = null;
           const before = state.reading && state.reading.status;
           applyReading(value);
           const after = state.reading && state.reading.status;
-          if (after !== before && (after === 'playing' || after === 'done' || after === 'error')) refreshCache();
+          if (after !== before && (!after || after === 'playing' || after === 'done' || after === 'error')) refreshCache();
+        } else {
+          state.otherReading = ACTIVE.has(value.status) ? value : null;
+          render();
         }
       }
       if (changes[LOG_KEY]) applyLogs(changes[LOG_KEY].newValue || []);
@@ -692,12 +880,14 @@ async function init() {
     voice: DEFAULT_SETTINGS.voice,
     speed: DEFAULT_SETTINGS.speed,
     model: DEFAULT_SETTINGS.model,
+    autoScroll: DEFAULT_SETTINGS.autoScroll,
     hotkeys: DEFAULT_HOTKEYS
   });
   state.settings = {
     voice: VOICES.some((v) => v.id === stored.voice) ? stored.voice : DEFAULT_SETTINGS.voice,
     speed: SPEEDS.includes(Number(stored.speed)) ? Number(stored.speed) : 1,
-    model: MODELS[stored.model] ? stored.model : DEFAULT_SETTINGS.model
+    model: MODELS[stored.model] ? stored.model : DEFAULT_SETTINGS.model,
+    autoScroll: stored.autoScroll !== false
   };
   state.hotkeys = normalizeHotkeys(stored.hotkeys);
   syncControls();
@@ -712,9 +902,9 @@ async function init() {
 
   const session = await chrome.storage.session.get([STATE_KEY]);
   const storedReading = session[STATE_KEY] || null;
-  const relevantReading = storedReading && (typeof storedReading.tabId !== 'number' || storedReading.tabId === state.tabId)
-    ? storedReading
-    : null;
+  const relevant = !storedReading || typeof storedReading.tabId !== 'number' || storedReading.tabId === state.tabId;
+  const relevantReading = relevant ? storedReading : null;
+  state.otherReading = !relevant && ACTIVE.has(storedReading.status) ? storedReading : null;
   applyReading(relevantReading);
   await readLogs();
 

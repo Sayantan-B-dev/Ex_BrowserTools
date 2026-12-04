@@ -22,15 +22,20 @@
           <span class="word-count" id="word-count"></span>
         </div>
         <p class="preview" id="preview">Nothing selected yet.</p>
-        <button class="link" id="refresh" type="button">Use current selection</button>
+        <div class="selection-actions">
+          <button class="link" id="refresh" type="button">Use current selection</button>
+          <button class="link" id="read-page" type="button">Read main page</button>
+        </div>
       </section>
 
       <section class="transport">
+        <button class="nav-btn" id="prev" type="button" disabled title="Previous part" aria-label="Previous part">⏮</button>
         <button class="play" id="play" type="button" disabled>
           <span class="glyph" id="play-glyph">▶</span>
           <span id="play-label">Read aloud</span>
         </button>
-        <button class="stop" id="stop" type="button" disabled title="Stop">■</button>
+        <button class="nav-btn" id="next" type="button" disabled title="Next part" aria-label="Next part">⏭</button>
+        <button class="stop" id="stop" type="button" disabled title="Stop" aria-label="Stop">■</button>
       </section>
 
       <section class="status" id="status" data-state="idle">
@@ -51,6 +56,13 @@
           <span>Model</span>
           <select id="model"></select>
         </label>
+        <div class="field">
+          <span>Follow</span>
+          <label class="check">
+            <input type="checkbox" id="auto-scroll" checked />
+            <span>Auto-scroll page to spoken text</span>
+          </label>
+        </div>
       </section>
 
       <section class="settings hotkeys">
@@ -76,7 +88,10 @@
       <section class="storage">
         <div class="storage-row">
           <span class="storage-status" id="storage-status">Checking downloaded model…</span>
-          <button class="link" id="delete-model" type="button" disabled>Delete model</button>
+          <div class="storage-actions">
+            <button class="link" id="download-model" type="button">Download</button>
+            <button class="link" id="delete-model" type="button" disabled>Delete model</button>
+          </div>
         </div>
         <p class="hint" id="storage-note">Downloaded once and reused offline. Delete it to free disk space.</p>
       </section>
@@ -88,6 +103,16 @@
         </summary>
         <div class="log-list" id="log-list"></div>
         <button class="link" id="clear-logs" type="button">Clear log</button>
+      </details>
+
+      <details class="supported" id="supported-panel">
+        <summary>
+          <span>Supported text</span>
+        </summary>
+        <div class="supported-body">
+          <p><strong>Supported:</strong> Any English text (US &amp; UK voices) — articles, web pages, emails, docs, lists, numbers, currency, dates, URLs, symbols, and text inside inputs or textareas. Right-click selected text or any page to start reading.</p>
+          <p><strong>Not supported:</strong> Non-English scripts, password fields, browser-internal pages (<code>chrome://</code>), and images or scanned PDFs without selectable text.</p>
+        </div>
       </details>
 
       <footer class="footnote" id="footnote">
