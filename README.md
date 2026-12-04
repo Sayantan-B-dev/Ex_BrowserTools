@@ -11,6 +11,7 @@ its own detailed README covering install steps, settings, usage, limits, and tro
 | TrackTab | [`TrackTab/`](TrackTab/README.md) | Tracks what you do in the browser: per tab uptime, active time, resources, sites, sessions, and system stats. |
 | CollectIt | [`CollectIt/`](CollectIt/README.md) | Collects every image, font, colour, video, 3D asset, and link from the current page into a downloadable gallery. |
 | ReadIt | [`ReadIt/`](ReadIt/README.md) | Reads selected text aloud with an on-device Kokoro speech model, with highlighting, speed control, and playback that survives closing the popup. |
+| LeadHarvest | [`LeadHarvest/`](LeadHarvest/README.md) | Harvests Google Maps business leads into a clean, de-duplicated CSV/JSON export with phone, website, hours, coordinates, confidence, and anomaly flags. |
 
 Use this file to find a project. Open the project's own README for full detail.
 
@@ -31,10 +32,13 @@ ReadAssistent/
 ├── CollectIt/            # page asset collector with a downloadable gallery
 │   ├── README.md         # detailed usage and export guide
 │   └── manifest.json ... # extension source
-└── ReadIt/               # local text-to-speech reader for any selection
-    ├── README.md         # detailed usage guide and performance notes
-    ├── manifest.json ... # extension source
-    └── vendor/           # bundled ONNX Runtime and espeak-ng WebAssembly
+├── ReadIt/               # local text-to-speech reader for any selection
+│   ├── README.md         # detailed usage guide and performance notes
+│   ├── manifest.json ... # extension source
+│   └── vendor/           # bundled ONNX Runtime and espeak-ng WebAssembly
+└── LeadHarvest/          # Google Maps lead harvester and CSV/JSON exporter
+    ├── README.md         # detailed data model and export guide
+    └── manifest.json ... # extension source
 ```
 
 ## Install an extension
@@ -42,7 +46,7 @@ ReadAssistent/
 All extensions install the same way:
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and select the extension folder (`SummarizeBuddy`, `TrackTab`, `CollectIt`, or `ReadIt`).
+2. Click **Load unpacked** and select the extension folder (`SummarizeBuddy`, `TrackTab`, `CollectIt`, `ReadIt`, or `LeadHarvest`).
 3. Pin the extension to the toolbar.
 4. Follow that folder's README to finish setup.
 
@@ -66,3 +70,4 @@ falls back to browser storage with manual backup and restore. See
 - TrackTab keeps all tracking data on your device and makes no network requests.
 - CollectIt reads assets from the tab you click from and fetches them directly in your browser. Nothing is uploaded, and nothing is stored after the panel closes.
 - ReadIt renders speech on your device and never sends selected text anywhere. It downloads the Kokoro model and voices from Hugging Face once and caches them locally.
+- LeadHarvest reads the Google Maps page you already have open, stores harvested rows in `chrome.storage.local`, and uploads nothing. Google's terms prohibit automated scraping, so use it only for personal research or with explicit authorization, at low volume.
