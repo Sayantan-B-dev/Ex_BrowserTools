@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LeadHarvest — Google Maps lead console</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <div class="grain" aria-hidden="true"></div>
+
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="mark" aria-hidden="true">
+            <i></i><i></i><i></i><b></b>
+          </span>
+          <div class="brand-text">
+            <strong>LeadHarvest</strong>
+            <span>Google Maps lead console</span>
+          </div>
+        </div>
+        <div class="conn" id="conn" title="Maps connection">
+          <i class="dot"></i>
+          <span id="connText">Checking…</span>
+        </div>
+      </header>
+
+      <section class="panel query-panel">
+        <div class="panel-head">
+          <span class="eyebrow">01 · source</span>
+          <h2>Point at a search</h2>
+        </div>
+        <div class="query-row">
+          <label class="field grow">
+            <span>Search query</span>
+            <input id="queryInput" type="text" placeholder="cloth store in kolkata" autocomplete="off" spellcheck="false" />
+          </label>
+          <div class="query-actions">
+            <button class="btn btn-ghost" id="openSearch">Open search</button>
+            <button class="btn btn-ghost" id="useCurrent">Use current page</button>
+          </div>
+        </div>
+        <p class="hint" id="sourceHint">
+          Open a Google Maps search results page, then scan. The query is read from the URL when possible.
+        </p>
+      </section>
+
+      <section class="panel controls-panel">
+        <div class="panel-head">
+          <span class="eyebrow">02 · harvest</span>
+          <h2>Scan controls</h2>
+        </div>
+
+        <div class="control-grid">
+          <label class="toggle">
+            <input type="checkbox" id="autoScroll" checked />
+            <span>Auto-scroll feed</span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="enrichToggle" />
+            <span>Enrich while scanning</span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="keepRows" />
+            <span>Keep existing rows</span>
+          </label>
+          <label class="num">
+            <span>Max leads</span>
+            <input id="maxResults" type="number" min="0" max="500" step="10" value="120" />
+          </label>
+          <label class="num">
+            <span>Delay (ms)</span>
+            <input id="delay" type="number" min="300" max="10000" step="100" value="1200" />
+          </label>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-primary btn-lg" id="startBtn">
+            <span class="glyph" aria-hidden="true">▶</span>
+            <span id="startLabel">Scan results</span>
+          </button>
+          <button class="btn btn-danger" id="stopBtn" disabled>Stop</button>
+          <button class="btn btn-ghost" id="enrichSelected" disabled>Enrich selected</button>
+          <button class="btn btn-ghost" id="enrichAll" disabled>Enrich all</button>
+        </div>
+
+        <div class="progress-wrap" id="progressWrap" hidden>
+          <div class="progress-top">
+            <strong id="progressLabel">Scanning…</strong>
+            <span id="progressCount">0 leads</span>
+          </div>
+          <div class="progress-track"><i id="progressBar"></i></div>
+          <div class="progress-meta">
+            <span id="progressPhase">idle</span>
+            <span id="progressElapsed">0s</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="stats" id="stats" aria-label="Data quality summary"></section>
+
+      <section class="panel table-panel">
+        <div class="tablebar">
+          <div class="search">
+            <span aria-hidden="true">⌕</span>
+            <input id="filter" type="search" placeholder="Filter leads by name, address, phone, status…" />
+          </div>
+          <label class="select">
+            <span>Show</span>
+            <select id="qualityFilter">
+              <option value="all">All leads</option>
+              <option value="needs">Needs enrichment</option>
+              <option value="enriched">Enriched</option>
+              <option value="failed">Enrichment failed</option>
+              <option value="phone">Has phone</option>
+              <option value="website">Has website</option>
+              <option value="anomaly">Has anomalies</option>
+              <option value="high">High quality (80+)</option>
+            </select>
+          </label>
+          <div class="table-actions">
+            <button class="btn btn-ghost" id="selectAll">Select shown</button>
+            <button class="btn btn-ghost" id="clearSel">Clear selection</button>
+            <button class="btn btn-ghost" id="exportCsv">CSV</button>
+            <button class="btn btn-ghost" id="exportJson">JSON</button>
+            <button class="btn btn-ghost" id="copyCsv">Copy CSV</button>
+            <button class="btn btn-quiet" id="clearAll">Clear data</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="leads">
+            <thead>
+              <tr>
+                <th class="col-check"><input type="checkbox" id="checkAll" aria-label="Select all visible leads" /></th>
+                <th data-sort="name">Business</th>
+                <th data-sort="rating">Rating</th>
+                <th data-sort="reviews">Reviews</th>
+                <th data-sort="status">Status</th>
+                <th>Hours</th>
+                <th>Phone</th>
+                <th>Website</th>
+                <th>Address</th>
+                <th data-sort="confidence">Quality</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <div class="empty" id="empty">
+            <div class="empty-mark" aria-hidden="true">◷</div>
+            <h3>No leads yet</h3>
+            <p>Open a Google Maps search, press <strong>Scan results</strong>, then enrich the rows that matter.</p>
+            <div class="empty-steps">
+              <span><b>1</b> Scan the feed</span>
+              <span><b>2</b> Enrich details</span>
+              <span><b>3</b> Export clean CSV</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel log-panel">
+        <div class="log-head">
+          <div>
+            <span class="eyebrow">03 · trace</span>
+            <h2>Activity</h2>
+          </div>
+          <button class="btn btn-quiet" id="clearLog">clear log</button>
+        </div>
+        <div class="log" id="log" aria-live="polite"></div>
+      </section>
+
+      <footer class="statusbar">
+        <span id="statusLeft">idle</span>
+        <span id="statusRight">local · nothing uploaded</span>
+      </footer>
+    </div>
+
+    <aside class="drawer" id="drawer" hidden aria-label="Lead details">
+      <div class="drawer-head">
+        <div>
+          <span class="eyebrow">record</span>
+          <h2 id="drawerTitle">Lead</h2>
+        </div>
+        <button class="icon-btn" id="drawerClose" aria-label="Close details">×</button>
+      </div>
+      <div class="drawer-body" id="drawerBody"></div>
+      <div class="drawer-foot">
+        <button class="btn btn-ghost" id="drawerEnrich">Enrich this lead</button>
+        <a class="btn btn-primary" id="drawerMaps" href="#" target="_blank" rel="noopener">Open in Maps</a>
+      </div>
+    </aside>
+
+    <div class="toast" id="toast" role="status" hidden></div>
+
+    <script src="shared.js"></script>
+    <script src="sidepanel.js"></script>
+  </body>
+</html>

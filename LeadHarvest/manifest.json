@@ -1,0 +1,61 @@
+{
+  "manifest_version": 3,
+  "name": "LeadHarvest",
+  "version": "1.0.0",
+  "description": "Harvest Google Maps business leads — ratings, reviews, hours, phone, website and more — into a clean, de-duplicated CSV/JSON export.",
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "scripting",
+    "sidePanel",
+    "storage",
+    "contextMenus",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "https://www.google.com/maps/*",
+    "https://maps.google.com/*",
+    "https://www.google.co.in/maps/*",
+    "https://www.google.co.uk/maps/*",
+    "https://www.google.ca/maps/*",
+    "https://www.google.com.au/maps/*",
+    "https://www.google.de/maps/*",
+    "https://www.google.fr/maps/*",
+    "https://www.google.es/maps/*",
+    "https://www.google.it/maps/*",
+    "https://www.google.ae/maps/*",
+    "https://www.google.com.sg/maps/*",
+    "https://www.google.com.br/maps/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "LeadHarvest — open the lead console"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.google.com/maps/*",
+        "https://maps.google.com/*",
+        "https://www.google.co.in/maps/*",
+        "https://www.google.co.uk/maps/*",
+        "https://www.google.ca/maps/*",
+        "https://www.google.com.au/maps/*",
+        "https://www.google.de/maps/*",
+        "https://www.google.fr/maps/*",
+        "https://www.google.es/maps/*",
+        "https://www.google.it/maps/*",
+        "https://www.google.ae/maps/*",
+        "https://www.google.com.sg/maps/*",
+        "https://www.google.com.br/maps/*"
+      ],
+      "js": ["shared.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "minimum_chrome_version": "116"
+}
