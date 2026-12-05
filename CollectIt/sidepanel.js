@@ -15,12 +15,37 @@ const GROUPS = {
 const VIEWS = {
   all: { title: "All assets", note: "Everything collected from the page, grouped by kind." },
   design: { title: "Design system", note: "Palette, type and layout cues pulled from the live page." },
-  images: { title: "Images", note: "Photos, illustrations, icons, CSS backgrounds and inline SVG." },
+  images: {
+    title: "Images",
+    note: "Grouped by format. Filter a type, or hide the ones you do not need."
+  },
   fonts: { title: "Fonts", note: "Web fonts and every family the page declares." },
   videos: { title: "Video", note: "Video files and poster frames." },
   audio: { title: "Audio", note: "Audio files and their sources." },
   models: { title: "3D assets", note: "GLB, GLTF, OBJ, FBX, HDR, USDZ and friends." },
   links: { title: "Links", note: "Every destination on the page, deduped." }
+};
+
+const IMAGE_FORMAT_ORDER = ["jpg", "png", "svg", "webp", "gif", "avif", "ico", "other"];
+const IMAGE_FORMAT_LABELS = {
+  jpg: "JPG",
+  png: "PNG",
+  svg: "SVG",
+  webp: "WebP",
+  gif: "GIF",
+  avif: "AVIF",
+  ico: "ICO",
+  other: "Other"
+};
+const IMAGE_FORMAT_HINTS = {
+  jpg: "JPEG photos",
+  png: "PNG images",
+  svg: "Vector files and inline SVG",
+  webp: "WebP images",
+  gif: "GIF animations",
+  avif: "AVIF images",
+  ico: "Favicons and icons",
+  other: "Extensionless or uncommon image formats"
 };
 
 const state = {
@@ -33,6 +58,8 @@ const state = {
   selection: new Set(),
   view: "all",
   query: "",
+  imageFormat: "all",
+  hiddenFormats: new Set(),
   busy: false,
   lightboxItem: null
 };
@@ -79,6 +106,41 @@ function nameOf(url) {
     if (match) ext = match[1].toLowerCase();
   }
   return { base: slugify(file), ext };
+}
+
+function normalizeImageFormat(ext, markup) {
+  if (markup) return "svg";
+  const value = String(ext || "").toLowerCase();
+  if (value === "jpeg" || value === "jpg") return "jpg";
+  if (value === "svg" || value === "svgz" || value === "svg+xml") return "svg";
+  if (value === "icon" || value === "x-icon" || value === "vnd.microsoft.icon") return "ico";
+  if (["png", "webp", "gif", "avif", "ico"].includes(value)) return value;
+  return "other";
+}
+
+function formatOfItem(item) {
+  if (!item || item.group !== "images") return "";
+  if (item.format) return item.format;
+  if (item.markup) return "svg";
+  const raw = String(item.url || "");
+  const data = /^data:image\/([a-z0-9.+-]+)/i.exec(raw);
+  if (data) return normalizeImageFormat(data[1], item.markup);
+  return normalizeImageFormat(item.ext || extOf(raw), item.markup);
+}
+
+function imageFormatCounts() {
+  const counts = { all: 0 };
+  state.items.forEach((item) => {
+    if (item.group !== "images") return;
+    const format = formatOfItem(item);
+    counts.all += 1;
+    counts[format] = (counts[format] || 0) + 1;
+  });
+  return counts;
+}
+
+function isImageHidden(item) {
+  return item.group === "images" && state.hiddenFormats.has(formatOfItem(item));
 }
 
 const EXT_BY_TYPE = {
@@ -330,12 +392,14 @@ function buildLibrary(result, scanned) {
     seen.add(group + "|" + url);
     const naming = nameOf(url);
     const ext = extra && extra.ext ? extra.ext : naming.ext || (group === "models" ? "glb" : "");
+    const format = group === "images" ? normalizeImageFormat(ext, extra && extra.markup) : "";
     items.push({
       id: group + ":" + url,
       group,
       url,
       name: (extra && extra.name) || naming.base,
       ext,
+      format,
       note: (extra && extra.note) || "",
       width: (extra && extra.width) || 0,
       height: (extra && extra.height) || 0,
@@ -403,6 +467,8 @@ function buildLibrary(result, scanned) {
   state.selection = new Set();
   state.view = "all";
   state.query = "";
+  state.imageFormat = "all";
+  state.hiddenFormats = new Set();
   $("#search").value = "";
   document.querySelectorAll(".rail-item").forEach((button) => {
     button.classList.toggle("is-active", button.dataset.view === "all");
@@ -423,17 +489,24 @@ function visibleItems() {
   const query = state.query.trim().toLowerCase();
   return state.items.filter((item) => {
     if (state.view !== "all" && item.group !== state.view) return false;
+    if (isImageHidden(item)) return false;
+    if (state.view === "images" && state.imageFormat !== "all" && formatOfItem(item) !== state.imageFormat) {
+      return false;
+    }
     if (!query) return true;
+    const format = item.group === "images" ? formatOfItem(item) : "";
     return (
       item.name.toLowerCase().includes(query) ||
       item.url.toLowerCase().includes(query) ||
       item.group.includes(query) ||
-      (item.note || "").toLowerCase().includes(query)
+      (item.note || "").toLowerCase().includes(query) ||
+      (format && (format.includes(query) || IMAGE_FORMAT_LABELS[format].toLowerCase().includes(query)))
     );
   });
 }
 
 function renderAll() {
+  renderFormatBar();
   renderCounts();
   renderStats();
   renderHead();
@@ -442,9 +515,11 @@ function renderAll() {
 }
 
 function renderCounts() {
-  const counts = { all: state.items.length, design: state.colors.length };
-  Object.keys(GROUPS).forEach((group) => {
-    counts[group] = state.items.filter((item) => item.group === group).length;
+  const counts = { all: 0, design: state.colors.length };
+  state.items.forEach((item) => {
+    if (isImageHidden(item)) return;
+    counts.all += 1;
+    counts[item.group] = (counts[item.group] || 0) + 1;
   });
   document.querySelectorAll("[data-count]").forEach((node) => {
     node.textContent = counts[node.dataset.count] || 0;
@@ -452,15 +527,20 @@ function renderCounts() {
 }
 
 function renderStats() {
-  const palette = state.colors.length;
+  const images = state.items.filter((item) => item.group === "images" && !isImageHidden(item));
+  const formats = new Set(images.map(formatOfItem));
   const fonts = state.items.filter((item) => item.group === "fonts").length;
   const media =
     state.items.filter((item) => item.group === "videos").length +
     state.items.filter((item) => item.group === "audio").length;
   const entries = [
-    ["Images", state.items.filter((item) => item.group === "images").length, "photos · svg · css"],
+    [
+      "Images",
+      images.length,
+      formats.size ? `${formats.size} format${formats.size === 1 ? "" : "s"}` : "none found"
+    ],
     ["Fonts", fonts, state.families.length + " families"],
-    ["Colours", palette, "top palette"],
+    ["Colours", state.colors.length, "top palette"],
     ["Media", media, "video + audio"],
     ["3D", state.items.filter((item) => item.group === "models").length, "models · hdri"],
     ["Links", state.items.filter((item) => item.group === "links").length, "deduped hrefs"]
@@ -482,9 +562,61 @@ function renderHead() {
   }</span></h2><p>${escapeHtml(meta.note)}</p>`;
 }
 
+function renderFormatBar() {
+  const bar = $("#formatBar");
+  if (!bar) return;
+  if (!state.page || state.view !== "images") {
+    bar.hidden = true;
+    bar.innerHTML = "";
+    return;
+  }
+  const counts = imageFormatCounts();
+  if (!counts.all) {
+    bar.hidden = true;
+    bar.innerHTML = "";
+    return;
+  }
+
+  bar.hidden = false;
+  const visibleCount = state.items.filter((item) => item.group === "images" && !isImageHidden(item)).length;
+  const chips = [
+    `<div class="format-chip${state.imageFormat === "all" ? " is-active" : ""}">
+      <button type="button" class="format-filter" data-format-filter="all">All formats <em>${visibleCount}</em></button>
+    </div>`
+  ];
+
+  IMAGE_FORMAT_ORDER.forEach((format) => {
+    const count = counts[format] || 0;
+    if (!count) return;
+    const hidden = state.hiddenFormats.has(format);
+    const label = IMAGE_FORMAT_LABELS[format];
+    chips.push(`<div class="format-chip${state.imageFormat === format ? " is-active" : ""}${
+      hidden ? " is-hidden" : ""
+    }">
+      <button type="button" class="format-filter" data-format-filter="${format}" title="${escAttr(
+        IMAGE_FORMAT_HINTS[format] || label
+      )}">${label} <em>${count}</em></button>
+      <button type="button" class="format-eye" data-format-hide="${format}" aria-pressed="${
+        hidden ? "true" : "false"
+      }" title="${hidden ? "Show" : "Hide"} ${label}">${hidden ? "↺" : "✕"}</button>
+    </div>`);
+  });
+
+  if (state.hiddenFormats.size) {
+    chips.push(`<button type="button" class="format-reset" data-reset-formats>Show hidden</button>`);
+  }
+
+  bar.innerHTML = `<span class="format-label">formats</span><div class="format-chips">${chips.join(
+    ""
+  )}</div>`;
+}
+
 function cardMarkup(item) {
   const selected = state.selection.has(item.id) ? " is-selected" : "";
   const dims = item.width && item.height ? `${item.width}×${item.height}` : item.note || "";
+  const format = item.group === "images" ? formatOfItem(item) : "";
+  const formatClass = format ? ` format-${format}` : "";
+  const badge = item.group === "images" ? IMAGE_FORMAT_LABELS[format] : item.ext || item.group;
   const sub = [item.ext || item.group, dims, item.bytes ? bytesLabel(item.bytes) : ""].filter(Boolean).join(" · ");
   let thumb;
   if (item.group === "images" && item.markup) {
@@ -504,10 +636,10 @@ function cardMarkup(item) {
   } else {
     thumb = `<span class="glyph">↗</span>`;
   }
-  return `<article class="card${selected}" data-id="${escAttr(item.id)}" tabindex="0" role="button" aria-pressed="${
+  return `<article class="card${selected}${formatClass}" data-id="${escAttr(item.id)}" tabindex="0" role="button" aria-pressed="${
     selected ? "true" : "false"
   }">
-    <div class="thumb">${thumb}<span class="ext">${escapeHtml(item.ext || item.group)}</span></div>
+    <div class="thumb">${thumb}<span class="ext">${escapeHtml(badge)}</span></div>
     <span class="tick" aria-hidden="true">✓</span>
     <div class="card-actions">
       <button class="icon-btn" data-act="view" title="Preview">◎</button>
@@ -549,6 +681,36 @@ function gridSection(group, items, options) {
   }<div class="grid">${items.map(cardMarkup).join("")}</div>`;
 }
 
+function renderImageFormats(items) {
+  const labelFor = (format) => IMAGE_FORMAT_LABELS[format] || "Other";
+  if (state.imageFormat !== "all") {
+    const format = state.imageFormat;
+    return `<div class="section-head"><h3><span class="format-dot format-${format}"></span>${labelFor(
+      format
+    )}</h3><span class="count">${items.length}</span><span class="rule"></span><button data-select-format="${format}">select all</button></div><div class="grid">${items
+      .map(cardMarkup)
+      .join("")}</div>`;
+  }
+
+  const buckets = new Map();
+  items.forEach((item) => {
+    const format = formatOfItem(item);
+    if (!buckets.has(format)) buckets.set(format, []);
+    buckets.get(format).push(item);
+  });
+
+  return IMAGE_FORMAT_ORDER.filter((format) => buckets.has(format))
+    .map((format) => {
+      const entries = buckets.get(format);
+      return `<div class="section-head"><h3><span class="format-dot format-${format}"></span>${labelFor(
+        format
+      )}</h3><span class="count">${entries.length}</span><span class="rule"></span><button data-select-format="${format}">select all</button></div><div class="grid">${entries
+        .map(cardMarkup)
+        .join("")}</div>`;
+    })
+    .join("");
+}
+
 function renderGallery() {
   const host = $("#gallery");
   if (!state.page) {
@@ -562,9 +724,12 @@ function renderGallery() {
 
   const items = visibleItems();
   if (!items.length) {
-    host.innerHTML = `<div class="empty-note">${
-      state.query ? "Nothing matches that filter." : "Nothing of this kind was found on the page."
-    }</div>`;
+    const note = state.query
+      ? "Nothing matches that filter."
+      : state.view === "images" && (state.hiddenFormats.size || state.imageFormat !== "all")
+        ? "No visible images. Clear the format filter or restore hidden formats."
+        : "Nothing of this kind was found on the page.";
+    host.innerHTML = `<div class="empty-note">${note}</div>`;
     return;
   }
 
@@ -572,6 +737,11 @@ function renderGallery() {
     host.innerHTML = `<div class="section-head"><h3>Destinations</h3><span class="count">${items.length}</span><span class="rule"></span><button data-select-group="links">select all</button></div>${linksMarkup(
       items
     )}`;
+    return;
+  }
+
+  if (state.view === "images") {
+    host.innerHTML = renderImageFormats(items);
     return;
   }
 
@@ -594,6 +764,11 @@ function renderGallery() {
           return `<div class="section-head"><h3>Links</h3><span class="count">${groupItems.length}</span><span class="rule"></span><button data-select-group="links">select all</button></div>${linksMarkup(
             groupItems
           )}`;
+        }
+        if (group === "images") {
+          return `<div class="section-head"><h3>Images</h3><span class="count">${groupItems.length}</span><span class="rule"></span><button data-view-jump="images">group by format</button><button data-select-group="images">select all</button></div><div class="grid">${groupItems
+            .map(cardMarkup)
+            .join("")}</div>`;
         }
         if (group === "fonts") return renderFonts(groupItems, true);
         return gridSection(group, groupItems);
@@ -662,6 +837,13 @@ function renderDesign() {
   state.items.forEach((item) => {
     counts[item.group] = (counts[item.group] || 0) + 1;
   });
+  const formatCounts = imageFormatCounts();
+  const formatRows = IMAGE_FORMAT_ORDER.filter((format) => formatCounts[format])
+    .map(
+      (format) =>
+        `<div class="kv"><span><span class="format-dot format-${format}"></span>${IMAGE_FORMAT_LABELS[format]}</span><strong>${formatCounts[format]}</strong></div>`
+    )
+    .join("");
   const swatches = state.colors
     .map((color) => {
       const share = Math.round((color.count / total) * 100);
@@ -711,6 +893,10 @@ function renderDesign() {
         )
         .join("")}
       <div class="kv"><span>colours</span><strong>${state.colors.length}</strong></div>
+    </div>
+    <div class="panel-card">
+      <h3>Image formats</h3>
+      ${formatRows || '<div class="empty-note">No images detected.</div>'}
     </div>
     <div class="panel-card">
       <h3>CSS variables</h3>
@@ -768,7 +954,7 @@ function openLightbox(item) {
   } else if (item.group === "fonts") {
     preview.innerHTML = `<div style="font-family:'${escAttr(
       (item.note || "").split(" · ")[0]
-    )}',serif;font-size:78px;color:var(--rose-deep);padding:34px">Aa Bb Cc 123</div>`;
+    )}',serif;font-size:78px;color:var(--accent);padding:34px">Aa Bb Cc 123</div>`;
   } else {
     preview.innerHTML = `<span class="glyph">${escapeHtml(GROUPS[item.group].glyph)}</span>`;
   }
@@ -787,7 +973,8 @@ function closeLightbox() {
 function assignPaths(items) {
   const used = new Set();
   return items.map((item) => {
-    const folder = GROUPS[item.group] ? GROUPS[item.group].folder : "assets";
+    let folder = GROUPS[item.group] ? GROUPS[item.group].folder : "assets";
+    if (item.group === "images") folder += "/" + formatOfItem(item);
     let ext = item.ext || (item.group === "fonts" ? "woff2" : "bin");
     const base = item.name || "asset";
     if (item.group === "links") ext = "url";
@@ -904,6 +1091,17 @@ function designMarkdown() {
   });
   lines.push(`| Colours | ${state.colors.length} |`);
   lines.push("");
+  const formatCounts = imageFormatCounts();
+  if (formatCounts.all) {
+    lines.push("## Image formats");
+    lines.push("");
+    lines.push("| Format | Count |");
+    lines.push("| --- | --- |");
+    IMAGE_FORMAT_ORDER.forEach((format) => {
+      if (formatCounts[format]) lines.push(`| ${IMAGE_FORMAT_LABELS[format]} | ${formatCounts[format]} |`);
+    });
+    lines.push("");
+  }
   if (Object.keys(state.cssVars).length) {
     lines.push("## CSS variables");
     lines.push("");
@@ -964,7 +1162,7 @@ async function buildZip(items, mode) {
 
   const files = [];
   const manifest = {
-    generator: "CollectIt 1.0.0",
+    generator: "CollectIt " + chrome.runtime.getManifest().version,
     capturedAt: new Date().toISOString(),
     page: state.page,
     assets: []
@@ -1059,6 +1257,32 @@ document.addEventListener("click", (event) => {
     return;
   }
 
+  const formatFilter = target.closest("[data-format-filter]");
+  if (formatFilter) {
+    setImageFormat(formatFilter.dataset.formatFilter);
+    return;
+  }
+
+  const formatHide = target.closest("[data-format-hide]");
+  if (formatHide) {
+    toggleFormatHidden(formatHide.dataset.formatHide);
+    return;
+  }
+
+  const resetFormats = target.closest("[data-reset-formats]");
+  if (resetFormats) {
+    state.hiddenFormats.clear();
+    state.imageFormat = "all";
+    renderAll();
+    return;
+  }
+
+  const selectFormat = target.closest("[data-select-format]");
+  if (selectFormat) {
+    selectFormatItems(selectFormat.dataset.selectFormat);
+    return;
+  }
+
   const jumper = target.closest("[data-view-jump]");
   if (jumper) {
     switchView(jumper.dataset.viewJump);
@@ -1105,9 +1329,33 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-function selectGroupItems(group) {
-  const items = state.items.filter((item) => (group === "all" ? true : item.group === group));
-  const allSelected = items.every((item) => state.selection.has(item.id));
+function setImageFormat(format) {
+  if (format !== "all") {
+    state.hiddenFormats.delete(format);
+    state.imageFormat = state.imageFormat === format ? "all" : format;
+  } else {
+    state.imageFormat = "all";
+  }
+  renderFormatBar();
+  renderCounts();
+  renderStats();
+  renderHead();
+  renderGallery();
+}
+
+function toggleFormatHidden(format) {
+  if (!format) return;
+  if (state.hiddenFormats.has(format)) {
+    state.hiddenFormats.delete(format);
+  } else {
+    state.hiddenFormats.add(format);
+    if (state.imageFormat === format) state.imageFormat = "all";
+  }
+  renderAll();
+}
+
+function toggleItems(items) {
+  const allSelected = items.length > 0 && items.every((item) => state.selection.has(item.id));
   items.forEach((item) => {
     if (allSelected) state.selection.delete(item.id);
     else state.selection.add(item.id);
@@ -1121,12 +1369,27 @@ function selectGroupItems(group) {
   toast(allSelected ? "Cleared that group." : `Selected ${items.length} items.`);
 }
 
+function selectGroupItems(group) {
+  const items = state.items.filter(
+    (item) => (group === "all" ? true : item.group === group) && !isImageHidden(item)
+  );
+  toggleItems(items);
+}
+
+function selectFormatItems(format) {
+  const items = state.items.filter(
+    (item) => item.group === "images" && formatOfItem(item) === format && !state.hiddenFormats.has(format)
+  );
+  toggleItems(items);
+}
+
 function switchView(view) {
   if (!VIEWS[view]) return;
   state.view = view;
   document.querySelectorAll(".rail-item").forEach((button) => {
     button.classList.toggle("is-active", button.dataset.view === view);
   });
+  renderFormatBar();
   renderCounts();
   renderHead();
   renderGallery();
