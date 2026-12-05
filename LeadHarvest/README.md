@@ -57,6 +57,11 @@ For every business it can find:
 
 Chrome 116 or newer is required for the side panel API.
 
+After reloading the extension from `chrome://extensions`, reload any open Google Maps tab. Chrome
+does not re-inject content scripts into tabs that were already open, so a reloaded extension can
+otherwise keep talking to an older content script. The panel detects this version mismatch and asks
+you to reload the tab.
+
 ## Quick start
 
 1. Search Google Maps for a term that produces a results list.
@@ -126,8 +131,8 @@ content script sends with `chrome.runtime.sendMessage`.
 
 | Message | Direction | Purpose |
 | --- | --- | --- |
-| `LH_PING` | panel → content | Connection check. Returns `ok`, `isMaps`, `hasFeed`, `running`, `enriching`, `found`, `phase`, `searchQuery`. |
-| `LH_GET_STATE` | panel → content | Full snapshot: `places`, `running`, `enriching`, `phase`, `searchQuery`, `log`, `options`. |
+| `LH_PING` | panel → content | Connection check. Returns `ok`, `version`, `isMaps`, `hasFeed`, `running`, `enriching`, `found`, `phase`, `searchQuery`. |
+| `LH_GET_STATE` | panel → content | Full snapshot: `version`, `places`, `running`, `enriching`, `phase`, `searchQuery`, `log`, `options`. |
 | `LH_START` | panel → content | Start a quick scan with `options` (`maxResults`, `delay`, `autoScroll`, `enrichWhileScanning`, `reset`, `query`). |
 | `LH_STOP` | panel → content | Ask the current scan or enrichment to stop after the current step. |
 | `LH_ENRICH` | panel → content | Enrich `places` (array) or `targets` (`"all"` or keys). |
@@ -146,6 +151,10 @@ Event payloads:
 
 The panel ignores events from tabs other than the one it is currently connected to. If the panel is
 closed and reopened, it reconnects with `LH_PING` and pulls the current state with `LH_GET_STATE`.
+
+The panel also compares the content script `version` to its expected version. If a Maps tab is still
+running an older injected script after an extension reload, the panel shows **Reload Maps tab**
+instead of starting a scan against stale code.
 
 ## How it works
 
@@ -472,7 +481,8 @@ columns:
 | Problem | Fix |
 | --- | --- |
 | "No results feed found" | Make sure you are on a search results list, not a single place page. Use **Open search**. |
-| "Reload Maps tab" | The extension was loaded after the tab opened. Reload the Maps tab, then press **Use current page**. |
+| "Reload Maps tab" | The extension was loaded after the tab opened, or the tab is running an older content script. Reload the Maps tab, then press **Use current page**. |
+| "findExistingKey is not defined" or fields behave like an old build | The Maps tab is running a stale content script. Reload the extension, then reload the Maps tab. |
 | CAPTCHA or consent screen | Complete it in the tab, then retry. |
 | "Detail pane did not load" | Increase the delay, reduce max results, or retry the affected rows with **Enrich selected**. |
 | Missing website or hours | Run enrichment; quick scan only reads card data. |
@@ -556,6 +566,10 @@ competing database.
 ## Development
 
 There is no build step. Edit the files, then reload the extension from `chrome://extensions`.
+
+`CONTENT_VERSION` in `content.js`, `EXPECTED_CONTENT_VERSION` in `sidepanel.js`, and `version` in
+`manifest.json` must stay in sync. Bump all three when the content script changes so the panel can
+detect tabs that are still running an older injected script.
 
 Useful checks:
 

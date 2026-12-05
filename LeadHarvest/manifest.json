@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LeadHarvest",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Harvest Google Maps business leads — ratings, reviews, hours, phone, website and more — into a clean, de-duplicated CSV/JSON export.",
   "permissions": [
     "activeTab",

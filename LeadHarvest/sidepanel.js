@@ -3,6 +3,7 @@
 
 const ETL = globalThis.LeadHarvestETL;
 const $ = (selector) => document.querySelector(selector);
+const EXPECTED_CONTENT_VERSION = "1.0.1";
 const SESSION_KEY = "leadharvest_session";
 const MAPS_RE =
   /^https:\/\/(?:www\.)?google\.(?:com|co\.in|co\.uk|ca|com\.au|de|fr|es|it|ae|com\.sg|com\.br)\/maps\//i;
@@ -774,6 +775,20 @@ async function refreshConnection() {
       return;
     }
 
+    if (ping.version !== EXPECTED_CONTENT_VERSION) {
+      state.hasFeed = false;
+      state.busy = false;
+      state.scanning = false;
+      state.enriching = false;
+      state.phase = "idle";
+      stopElapsed();
+      setConn("warn", "Reload Maps tab");
+      $("#sourceHint").textContent =
+        "This Maps tab is running an older LeadHarvest content script. Reload the tab, then press Use current page.";
+      renderAll();
+      return;
+    }
+
     state.hasFeed = !!ping.hasFeed;
     setConn(
       state.hasFeed ? "live" : "warn",
@@ -806,6 +821,7 @@ async function syncFromContent() {
       type: "LH_GET_STATE"
     });
     if (!snapshot || !snapshot.ok) return;
+    if (snapshot.version !== EXPECTED_CONTENT_VERSION) return;
     for (const place of snapshot.places || []) ingest(place);
     if (snapshot.searchQuery && !$("#queryInput").value.trim()) {
       $("#queryInput").value = snapshot.searchQuery;
@@ -1031,7 +1047,14 @@ async function waitForMaps(tabId, timeout) {
   while (Date.now() - started < timeout) {
     try {
       const ping = await chrome.tabs.sendMessage(tabId, { type: "LH_PING" });
-      if (ping && ping.ok && ping.hasFeed) return true;
+      if (
+        ping &&
+        ping.ok &&
+        ping.hasFeed &&
+        ping.version === EXPECTED_CONTENT_VERSION
+      ) {
+        return true;
+      }
     } catch {
       /* page still loading */
     }

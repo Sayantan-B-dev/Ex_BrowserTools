@@ -6,8 +6,16 @@
 (function () {
   "use strict";
 
-  if (globalThis.__leadHarvestLoaded) return;
+  const CONTENT_VERSION = "1.0.1";
+
+  if (
+    globalThis.__leadHarvestLoaded &&
+    globalThis.__leadHarvestVersion === CONTENT_VERSION
+  ) {
+    return;
+  }
   globalThis.__leadHarvestLoaded = true;
+  globalThis.__leadHarvestVersion = CONTENT_VERSION;
 
   const ETL = globalThis.LeadHarvestETL;
   if (!ETL) return;
@@ -954,12 +962,13 @@
   /* messaging                                                           */
   /* ------------------------------------------------------------------ */
 
-  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  function onRuntimeMessage(message, sender, sendResponse) {
     if (!message || !message.type) return undefined;
 
     if (message.type === "LH_PING") {
       sendResponse({
         ok: true,
+        version: CONTENT_VERSION,
         isMaps: /\/maps\//.test(location.pathname),
         hasFeed: !!getFeed(),
         searchQuery: state.searchQuery || currentSearchQuery(""),
@@ -974,6 +983,7 @@
     if (message.type === "LH_GET_STATE") {
       sendResponse({
         ok: true,
+        version: CONTENT_VERSION,
         places: Array.from(state.places.values()),
         running: state.running,
         enriching: state.enriching,
@@ -1031,7 +1041,19 @@
     }
 
     return undefined;
-  });
+  }
+
+  if (globalThis.__leadHarvestOnMessage) {
+    try {
+      chrome.runtime.onMessage.removeListener(
+        globalThis.__leadHarvestOnMessage
+      );
+    } catch {
+      /* the previous context may be invalid after an extension reload */
+    }
+  }
+  globalThis.__leadHarvestOnMessage = onRuntimeMessage;
+  chrome.runtime.onMessage.addListener(onRuntimeMessage);
 
   // Announce readiness so an already-open side panel can refresh its state.
   safeSend({ type: "LH_EVENT", kind: "ready", data: { url: location.href } });
