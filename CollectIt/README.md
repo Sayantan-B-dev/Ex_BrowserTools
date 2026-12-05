@@ -1,7 +1,8 @@
 # CollectIt
 
 A local-first Chrome side panel that harvests **every visual asset on the page you are looking at** —
-images, fonts, colours, video, audio, 3D models and links — into a creamy, Drive-style gallery.
+images, fonts, colours, video, audio, 3D models and links — into a sharp, dark gallery. Images are
+sorted by format (JPG, PNG, SVG, WebP, GIF, AVIF, ICO and Other), so the pile stays readable.
 Zip everything, zip only what you selected, or take a `DESIGN.md` away with you.
 
 No account, no server, no database. Assets stay in the page and in your browser; nothing is uploaded.
@@ -20,7 +21,7 @@ The extension does not run on `chrome://`, the Web Store, or other protected pag
 
 | Kind | Sources |
 | --- | --- |
-| Images | `<img>`, `srcset`, `<picture>`, CSS `background-image`, `og:image`, favicon, inline SVG |
+| Images | `<img>`, `srcset`, `<picture>`, CSS `background-image`, `og:image`, favicon, inline SVG — grouped by JPG, PNG, SVG, WebP, GIF, AVIF, ICO and Other |
 | Fonts | `@font-face` sources in linked stylesheets, `<link rel=preload as=font>`, declared families |
 | Colours | Computed `color` / `background-color` / `border-color` census, CSS variables, stylesheet literals |
 | Video | `<video>`, `<source>`, poster frames |
@@ -30,10 +31,24 @@ The extension does not run on `chrome://`, the Web Store, or other protected pag
 
 It also reads up to 14 linked stylesheets (1.5 MB each) to find assets that never appear in the DOM.
 
+## Image formats
+
+Images are grouped by extension or data-URL MIME: **JPG** (`jpg`, `jpeg`), **PNG**, **SVG**
+(including inline SVG), **WebP**, **GIF**, **AVIF**, **ICO** and **Other** for extensionless or
+uncommon formats. The Images view shows one section per format and a compact format bar with counts.
+Filter to a format, hide one everywhere, or restore hidden formats; the ZIP mirrors the same split
+under `images/<format>/`.
+
 ## Using the gallery
 
 - **Rail** filters by kind: All assets, Design system, Images, Fonts, Video, Audio, 3D assets, Links.
-- **Search** filters by name, URL, group or note.
+- **Image formats** — open **Images** to see separate JPG, PNG, SVG, WebP, GIF, AVIF, ICO and Other
+  sections. Click a format chip to filter to it; use its `✕` button to hide that format everywhere,
+  and **Show hidden** to bring hidden formats back. In **All assets**, the Images header also has a
+  **group by format** shortcut.
+- Hiding a format is a gallery filter, not a delete: **Zip everything** still includes every
+  collected file. Use **Select shown** + **Zip selected** to export only what you can see.
+- **Search** filters by name, URL, group, format or note.
 - **Click a card** to select it. Hover for **preview** (`◎`) and **download** (`.`) buttons.
 - **Palette swatches** copy their hex on click.
 - **Select shown** selects everything matching the current filter; **Clear** empties the selection.
@@ -53,6 +68,14 @@ collectit-example-com-20261130.zip
 ├── palette.css        # the detected palette as CSS custom properties
 ├── tokens.json        # colours, families and CSS variables
 ├── images/
+│   ├── jpg/
+│   ├── png/
+│   ├── svg/
+│   ├── webp/
+│   ├── gif/
+│   ├── avif/
+│   ├── ico/
+│   └── other/
 ├── fonts/
 ├── videos/
 ├── audio/
@@ -60,14 +83,16 @@ collectit-example-com-20261130.zip
 └── links/             # .url shortcut files when links are zipped
 ```
 
-Files are named from their URL, de-duplicated, and sorted into folders. If a server blocks a direct
-download, the file is skipped and the reason is recorded in `assets.json` — the zip still succeeds.
-Links selected on their own become `.url` files; links are also always present in `links.csv`.
+Files are named from their URL, de-duplicated, and sorted into folders; images go one level deeper
+into their format folder. If a server blocks a direct download, the file is skipped and the reason is
+recorded in `assets.json` — the zip still succeeds. Links selected on their own become `.url` files;
+links are also always present in `links.csv`.
 
 ## Design
 
-CollectIt is deliberately light and creamy rather than dark: warm paper background, rose and sage
-accents, monospace type, a custom flower cursor, and blossom petals drifting behind the content.
+CollectIt is deliberately dark and crisp: near-black panels, mint, cyan and violet accents, sharp
+corners on cards and controls, monospace type, a custom flower cursor, and blossom petals drifting
+behind the content. Each image format gets a quiet accent colour on its cards and section headings.
 Petals respect `prefers-reduced-motion`. Everything is plain HTML/CSS/JS with no build step, no
 framework and no dependency: the ZIP writer (`zipper.js`) is about 100 lines.
 
