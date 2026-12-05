@@ -4,7 +4,7 @@
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const colors = ["#e7b3b0", "#dfa19e", "#f2cfc8", "#d98b8b", "#efc1bb", "#c97f84"];
+  const colors = ["#34d399", "#22d3ee", "#7aa2ff", "#a78bfa", "#6ee7c8", "#f472b6"];
   let petals = [];
   let width = 0;
   let height = 0;
@@ -33,7 +33,7 @@
       phase: Math.random() * Math.PI * 2,
       spin: (Math.random() - 0.5) * 0.02,
       angle: Math.random() * Math.PI,
-      alpha: 0.24 + Math.random() * 0.4,
+      alpha: 0.14 + Math.random() * 0.3,
       color: colors[Math.floor(Math.random() * colors.length)]
     };
   }
@@ -48,7 +48,7 @@
     ctx.ellipse(0, 0, p.size, p.size * 0.58, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = p.alpha * 0.6;
-    ctx.fillStyle = "#fff7ef";
+    ctx.fillStyle = "#e6fffb";
     ctx.beginPath();
     ctx.ellipse(p.size * 0.22, -p.size * 0.12, p.size * 0.32, p.size * 0.2, 0.4, 0, Math.PI * 2);
     ctx.fill();
