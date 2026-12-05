@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CollectIt",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Collect every image, font, colour, video, 3D asset and link from the current page into a neat downloadable folder.",
   "permissions": ["activeTab", "tabs", "scripting", "sidePanel"],
   "host_permissions": ["<all_urls>"],
