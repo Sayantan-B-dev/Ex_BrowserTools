@@ -49,7 +49,10 @@ under `images/<format>/`.
 - Hiding a format is a gallery filter, not a delete: **Zip everything** still includes every
   collected file. Use **Select shown** + **Zip selected** to export only what you can see.
 - **Search** filters by name, URL, group, format or note.
-- **Click a card** to select it. Hover for **preview** (`◎`) and **download** (`.`) buttons.
+- **Click a card** to select it. Image cards also show a small **open** (`↗`) button that opens the
+  full image in a new tab. Preview (`◎`) and download (`↓`) stay next to it.
+- **Links** select with a row highlight instead of a checkbox-style tick, and keep their own
+  **Open link** button.
 - **Palette swatches** copy their hex on click.
 - **Select shown** selects everything matching the current filter; **Clear** empties the selection.
 - **DESIGN.md** downloads the design brief immediately.
@@ -90,11 +93,13 @@ links are also always present in `links.csv`.
 
 ## Design
 
-CollectIt is deliberately dark and crisp: near-black panels, mint, cyan and violet accents, sharp
-corners on cards and controls, monospace type, a custom flower cursor, and blossom petals drifting
-behind the content. Each image format gets a quiet accent colour on its cards and section headings.
-Petals respect `prefers-reduced-motion`. Everything is plain HTML/CSS/JS with no build step, no
-framework and no dependency: the ZIP writer (`zipper.js`) is about 100 lines.
+CollectIt is deliberately crisp: near-black panels with mint, cyan and violet accents by default,
+plus a high-contrast light theme from the **Light / Dark** toggle in the header. The choice is
+remembered locally. Cards, controls and type are sized for comfortable reading in the side panel,
+with sharp corners, monospace type, a custom flower cursor, and blossom petals drifting behind the
+content. Each image format gets a quiet accent colour on its cards and section headings. Petals
+respect `prefers-reduced-motion`. Everything is plain HTML/CSS/JS with no build step, no framework
+and no dependency: the ZIP writer (`zipper.js`) is about 100 lines.
 
 ## Privacy
 
