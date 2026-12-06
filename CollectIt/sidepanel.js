@@ -636,12 +636,17 @@ function cardMarkup(item) {
   } else {
     thumb = `<span class="glyph">↗</span>`;
   }
+  const openButton =
+    item.group === "images"
+      ? '<button class="icon-btn" data-act="open" title="Open image in a new tab">↗</button>'
+      : "";
   return `<article class="card${selected}${formatClass}" data-id="${escAttr(item.id)}" tabindex="0" role="button" aria-pressed="${
     selected ? "true" : "false"
   }">
     <div class="thumb">${thumb}<span class="ext">${escapeHtml(badge)}</span></div>
     <span class="tick" aria-hidden="true">✓</span>
     <div class="card-actions">
+      ${openButton}
       <button class="icon-btn" data-act="view" title="Preview">◎</button>
       <button class="icon-btn" data-act="download" title="Download file">↓</button>
     </div>
@@ -657,8 +662,7 @@ function linksMarkup(items) {
     .map(
       (item) => `<div class="link-row${state.selection.has(item.id) ? " is-selected" : ""}" data-id="${escAttr(
         item.id
-      )}">
-        <span class="tick" aria-hidden="true">✓</span>
+      )}" tabindex="0" role="button" aria-pressed="${state.selection.has(item.id) ? "true" : "false"}">
         <div class="link-text">
           <strong>${escapeHtml(item.text || item.name)}</strong>
           <code>${escapeHtml(item.url)}</code>
@@ -920,15 +924,34 @@ function findItem(id) {
   return state.items.find((item) => item.id === id);
 }
 
+function openItem(item) {
+  if (!item) return;
+  if (item.url && item.url.startsWith("inline-svg:")) {
+    const markup = item.markup || "";
+    if (!markup) {
+      toast("This inline SVG has no markup to open.");
+      return;
+    }
+    const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(markup);
+    window.open(url, "_blank", "noopener");
+    return;
+  }
+  if (!item.url) {
+    toast("This asset has no URL to open.");
+    return;
+  }
+  window.open(item.url, "_blank", "noopener");
+}
+
 function toggleItem(id) {
   if (!id) return;
   if (state.selection.has(id)) state.selection.delete(id);
   else state.selection.add(id);
-  const card = document.querySelector(`[data-id="${CSS.escape(id)}"]`);
-  if (card) {
-    card.classList.toggle("is-selected", state.selection.has(id));
-    card.setAttribute("aria-pressed", state.selection.has(id) ? "true" : "false");
-  }
+  const nodes = document.querySelectorAll(`[data-id="${CSS.escape(id)}"]`);
+  nodes.forEach((node) => {
+    node.classList.toggle("is-selected", state.selection.has(id));
+    node.setAttribute("aria-pressed", state.selection.has(id) ? "true" : "false");
+  });
   renderSelectionState();
 }
 
@@ -1310,7 +1333,7 @@ document.addEventListener("click", (event) => {
     if (!item) return;
     if (action.dataset.act === "view") openLightbox(item);
     if (action.dataset.act === "download") downloadOne(item);
-    if (action.dataset.act === "open") window.open(item.url, "_blank", "noopener");
+    if (action.dataset.act === "open") openItem(item);
     return;
   }
 
@@ -1404,6 +1427,42 @@ function downloadDesign() {
   downloadBlob(new Blob([designMarkdown()], { type: "text/markdown" }), "DESIGN.md");
   toast("DESIGN.md downloaded.");
 }
+
+const THEME_KEY = "collectit:theme";
+
+function applyTheme(theme) {
+  const next = theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  const button = $("#themeToggle");
+  if (button) {
+    button.textContent = next === "light" ? "Dark" : "Light";
+    button.setAttribute("aria-pressed", String(next === "light"));
+  }
+}
+
+function initTheme() {
+  let saved = "";
+  try {
+    saved = localStorage.getItem(THEME_KEY) || "";
+  } catch {
+    saved = "";
+  }
+  applyTheme(saved || "dark");
+  const button = $("#themeToggle");
+  if (button) {
+    button.addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+      applyTheme(next);
+      try {
+        localStorage.setItem(THEME_KEY, next);
+      } catch {
+        // Theme still applies for this session.
+      }
+    });
+  }
+}
+
+initTheme();
 
 document.querySelectorAll(".rail-item").forEach((button) => {
   button.addEventListener("click", () => switchView(button.dataset.view));
