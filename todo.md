@@ -1,0 +1,2 @@
+[x] ReadIt: punctuation-friendly chunks with no five-word chopping, plus dynamic words/characters per chunk and punctuation pauses from the popup. UX: Reading rhythm sliders show live values and a one-click reset.
+[x] CollectIt: images open in a new tab from a small redirect button, whole UI has a persistent light/dark toggle, links select with a row highlight instead of checkbox ticks, and typography/controls are larger and clearer.
