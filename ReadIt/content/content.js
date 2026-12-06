@@ -32,12 +32,34 @@
   ]);
   const ARTICLE_CHROME_TAGS = new Set(['NAV', 'HEADER', 'FOOTER', 'ASIDE']);
   const HUD_SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+  const DEFAULT_CHUNK_SETTINGS = { chunkWords: 14, chunkChars: 120, punctuationPauses: true };
 
   let capture = null; // { id, text, sentences (chunks), segments }
   let sheet = null;
   let hotkeys = { ...DEFAULT_HOTKEYS };
   let autoScroll = true;
+  let chunkSettings = { ...DEFAULT_CHUNK_SETTINGS };
   let selectionBusy = false;
+
+  function normalizeChunkSettings(stored) {
+    return {
+      chunkWords: Math.max(4, Math.min(40, Number(stored && stored.chunkWords) || DEFAULT_CHUNK_SETTINGS.chunkWords)),
+      chunkChars: Math.max(24, Math.min(400, Number(stored && stored.chunkChars) || DEFAULT_CHUNK_SETTINGS.chunkChars)),
+      punctuationPauses: !(stored && stored.punctuationPauses === false)
+    };
+  }
+
+  function splitText(processor, text) {
+    if (typeof processor.splitChunks === 'function') {
+      return processor.splitChunks(text, {
+        maxWords: chunkSettings.chunkWords,
+        firstMaxWords: Math.min(chunkSettings.chunkWords, 10),
+        maxChars: chunkSettings.chunkChars,
+        punctuation: chunkSettings.punctuationPauses
+      });
+    }
+    return processor.splitSentences(text);
+  }
 
   /* ------------------------------------------------------------- highlight */
 
@@ -157,9 +179,7 @@
     if (!text.trim()) return null;
     const processor = globalThis.ReadItTextProcessor;
     if (!processor) return null;
-    const chunks = typeof processor.splitChunks === 'function'
-      ? processor.splitChunks(text)
-      : processor.splitSentences(text);
+    const chunks = splitText(processor, text);
     if (!chunks || chunks.length === 0) return null;
     const id = capture && capture.text === text ? capture.id : newId();
     return {
@@ -226,9 +246,7 @@
     if (!text.trim() || segments.length === 0) return readInputSelection();
     const processor = globalThis.ReadItTextProcessor;
     if (!processor) return null;
-    const chunks = typeof processor.splitChunks === 'function'
-      ? processor.splitChunks(text)
-      : processor.splitSentences(text);
+    const chunks = splitText(processor, text);
     if (!chunks || chunks.length === 0) return null;
 
     // Keep the same id when the selection is unchanged so a reopened popup or a
@@ -279,9 +297,7 @@
     if (!text.trim() || segments.length === 0) return null;
     const processor = globalThis.ReadItTextProcessor;
     if (!processor) return null;
-    const chunks = typeof processor.splitChunks === 'function'
-      ? processor.splitChunks(text)
-      : processor.splitSentences(text);
+    const chunks = splitText(processor, text);
     if (!chunks || chunks.length === 0) return null;
     const id = capture && capture.text === text ? capture.id : newId();
     return {
@@ -792,10 +808,11 @@
 
   try {
     chrome.storage.local
-      .get({ hotkeys: DEFAULT_HOTKEYS, autoScroll: true })
-      .then(({ hotkeys: stored, autoScroll: follow }) => {
-        hotkeys = normalizeHotkeys(stored);
-        autoScroll = follow !== false;
+      .get({ hotkeys: DEFAULT_HOTKEYS, autoScroll: true, ...DEFAULT_CHUNK_SETTINGS })
+      .then((stored) => {
+        hotkeys = normalizeHotkeys(stored.hotkeys);
+        autoScroll = stored.autoScroll !== false;
+        chunkSettings = normalizeChunkSettings(stored);
       })
       .catch(() => {});
   } catch {
@@ -806,6 +823,18 @@
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area === 'local' && changes.hotkeys) hotkeys = normalizeHotkeys(changes.hotkeys.newValue);
       if (area === 'local' && changes.autoScroll) autoScroll = changes.autoScroll.newValue !== false;
+      if (
+        area === 'local' &&
+        (changes.chunkWords || changes.chunkChars || changes.punctuationPauses)
+      ) {
+        chunkSettings = normalizeChunkSettings({
+          chunkWords: changes.chunkWords ? changes.chunkWords.newValue : chunkSettings.chunkWords,
+          chunkChars: changes.chunkChars ? changes.chunkChars.newValue : chunkSettings.chunkChars,
+          punctuationPauses: changes.punctuationPauses
+            ? changes.punctuationPauses.newValue
+            : chunkSettings.punctuationPauses
+        });
+      }
     });
   } catch {
     // Ignore.

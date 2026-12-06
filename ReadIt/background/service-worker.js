@@ -14,7 +14,14 @@ const STATE_KEY = 'readit:state';
 const LOG_KEY = 'readit:logs';
 const MAX_LOGS = 300;
 const ACTIVE_STATUSES = new Set(['playing', 'paused', 'loading', 'buffering']);
-const DEFAULT_SETTINGS = { voice: 'af_heart', speed: 1, model: 'compact' };
+const DEFAULT_SETTINGS = {
+  voice: 'af_heart',
+  speed: 1,
+  model: 'compact',
+  chunkWords: 14,
+  chunkChars: 120,
+  punctuationPauses: true
+};
 const MENU_READ_SELECTION = 'readit-read-selection';
 const MENU_READ_PAGE = 'readit-read-page';
 
@@ -405,12 +412,18 @@ function registerContextMenus() {
   }
 }
 
-function splitFallbackText(raw) {
+async function splitFallbackText(raw) {
   const text = String(raw || '').trim();
   if (!text) return [];
   const processor = globalThis.ReadItTextProcessor;
   if (processor && typeof processor.splitChunks === 'function') {
-    return processor.splitChunks(text);
+    const settings = await chrome.storage.local.get(DEFAULT_SETTINGS);
+    return processor.splitChunks(text, {
+      maxWords: settings.chunkWords,
+      firstMaxWords: Math.min(settings.chunkWords, 10),
+      maxChars: settings.chunkChars,
+      punctuation: settings.punctuationPauses !== false
+    });
   }
   return text.split(/(?<=[.!?])\s+/).filter(Boolean).map((chunk, i) => ({ text: chunk, start: i, end: i + chunk.length }));
 }
@@ -463,7 +476,7 @@ if (chrome.contextMenus && chrome.contextMenus.onClicked) {
         return;
       }
       // Fallback for selections inside iframes or inputs where top-frame DOM capture returned empty.
-      const fallbackChunks = splitFallbackText(info.selectionText);
+      const fallbackChunks = await splitFallbackText(info.selectionText);
       if (fallbackChunks.length > 0) {
         await startFromTabPayload(tabId, tab.title || '', fallbackChunks, 'context-menu');
         return;

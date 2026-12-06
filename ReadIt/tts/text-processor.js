@@ -186,7 +186,7 @@
     });
   }
 
-  function chunkSentence(sentence, maxWords, maxChars) {
+  function chunkSentence(sentence, maxWords, maxChars, options) {
     const text = sentence.text;
     const spans = wordSpans(text);
     if (spans.length === 0) return [];
@@ -200,6 +200,8 @@
       }];
     }
 
+    const punctuation = options.punctuation !== false;
+    const minClauseWords = Math.max(6, Math.ceil(maxWords * 0.6));
     const out = [];
     let i = 0;
     while (i < spans.length) {
@@ -208,15 +210,15 @@
       let count = 1;
       let j = i + 1;
 
-      // Prefer breaking after a clause mark once the chunk has some body, so
-      // prosody still breathes at natural places.
+      // Breathe at punctuation only after a substantial chunk. Breaking after
+      // four words produced choppy five-word fragments in comma-heavy prose.
       while (j < spans.length) {
         const word = spans[j];
         if (count >= maxWords || word.end - start > maxChars) break;
         end = word.end;
         count++;
         j++;
-        if (count >= 4 && CLAUSE_END.test(word.text)) break;
+        if (punctuation && count >= minClauseWords && CLAUSE_END.test(word.text)) break;
       }
 
       pushPiece(out, text, sentence.start, start, end);
@@ -226,20 +228,21 @@
   }
 
   /*
-   * The streaming unit: sentences, subdivided into short word chunks. The very
-   * first chunk is kept even smaller so audio can start almost immediately.
+   * The streaming unit: sentences, subdivided into speakable chunks. The first
+   * chunk stays smaller so audio can start quickly without chopping later text.
    */
   function splitChunks(text, options = {}) {
-    const maxWords = Math.max(3, Number(options.maxWords) || 10);
-    const firstMaxWords = Math.max(2, Number(options.firstMaxWords) || 6);
-    const maxChars = Math.max(24, Number(options.maxChars) || 80);
+    const maxWords = Math.max(4, Math.min(40, Number(options.maxWords) || 14));
+    const firstMaxWords = Math.max(2, Math.min(maxWords, Number(options.firstMaxWords) || 10));
+    const maxChars = Math.max(24, Math.min(400, Number(options.maxChars) || 120));
+    const punctuation = options.punctuation !== false;
     const sentences = splitSentences(text);
     const chunks = [];
 
     for (const sentence of sentences) {
       // Only the opening chunk is shortened; afterwards we use the full size.
       const limit = chunks.length === 0 ? firstMaxWords : maxWords;
-      for (const piece of chunkSentence(sentence, limit, maxChars)) chunks.push(piece);
+      for (const piece of chunkSentence(sentence, limit, maxChars, { punctuation })) chunks.push(piece);
     }
     return chunks;
   }
