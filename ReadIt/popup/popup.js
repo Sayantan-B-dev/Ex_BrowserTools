@@ -1,7 +1,15 @@
 import { MODELS, VOICES } from '../tts/voices.js';
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
-const DEFAULT_SETTINGS = { voice: 'af_heart', speed: 1, model: 'compact', autoScroll: true };
+const DEFAULT_SETTINGS = {
+  voice: 'af_heart',
+  speed: 1,
+  model: 'compact',
+  autoScroll: true,
+  chunkWords: 14,
+  chunkChars: 120,
+  punctuationPauses: true
+};
 const DEFAULT_HOTKEYS = {
   read: { ctrl: true, alt: false, shift: true, meta: false, key: 'Y' },
   toggle: { ctrl: true, alt: true, shift: false, meta: false, key: 'Y' },
@@ -32,6 +40,12 @@ const els = {
   model: document.getElementById('model'),
   autoScroll: document.getElementById('auto-scroll'),
   speeds: document.getElementById('speeds'),
+  chunkWords: document.getElementById('chunk-words'),
+  chunkWordsValue: document.getElementById('chunk-words-value'),
+  chunkChars: document.getElementById('chunk-chars'),
+  chunkCharsValue: document.getElementById('chunk-chars-value'),
+  punctuationPauses: document.getElementById('punctuation-pauses'),
+  resetRhythm: document.getElementById('reset-rhythm'),
   hotkeyRead: document.getElementById('hotkey-read'),
   hotkeyToggle: document.getElementById('hotkey-toggle'),
   hotkeyStop: document.getElementById('hotkey-stop'),
@@ -144,6 +158,13 @@ function syncControls() {
   els.voice.value = state.settings.voice;
   els.model.value = state.settings.model;
   if (els.autoScroll) els.autoScroll.checked = state.settings.autoScroll !== false;
+  if (els.chunkWords) els.chunkWords.value = String(state.settings.chunkWords);
+  if (els.chunkChars) els.chunkChars.value = String(state.settings.chunkChars);
+  if (els.chunkWordsValue) els.chunkWordsValue.textContent = `${state.settings.chunkWords} words`;
+  if (els.chunkCharsValue) els.chunkCharsValue.textContent = `${state.settings.chunkChars} chars`;
+  if (els.punctuationPauses) {
+    els.punctuationPauses.checked = state.settings.punctuationPauses !== false;
+  }
   for (const button of els.speeds.children) {
     const value = Number(button.textContent.replace('×', ''));
     button.setAttribute('aria-pressed', String(Math.abs(value - state.settings.speed) < 0.001));
@@ -754,6 +775,35 @@ async function changeAutoScroll(enabled) {
   await chrome.storage.local.set({ autoScroll: state.settings.autoScroll });
 }
 
+async function changeChunkWords(value) {
+  state.settings.chunkWords = Math.max(6, Math.min(24, Number(value) || DEFAULT_SETTINGS.chunkWords));
+  syncControls();
+  await chrome.storage.local.set({ chunkWords: state.settings.chunkWords });
+}
+
+async function changeChunkChars(value) {
+  state.settings.chunkChars = Math.max(60, Math.min(200, Number(value) || DEFAULT_SETTINGS.chunkChars));
+  syncControls();
+  await chrome.storage.local.set({ chunkChars: state.settings.chunkChars });
+}
+
+async function changePunctuationPauses(enabled) {
+  state.settings.punctuationPauses = Boolean(enabled);
+  await chrome.storage.local.set({ punctuationPauses: state.settings.punctuationPauses });
+}
+
+async function resetRhythm() {
+  state.settings.chunkWords = DEFAULT_SETTINGS.chunkWords;
+  state.settings.chunkChars = DEFAULT_SETTINGS.chunkChars;
+  state.settings.punctuationPauses = DEFAULT_SETTINGS.punctuationPauses;
+  syncControls();
+  await chrome.storage.local.set({
+    chunkWords: state.settings.chunkWords,
+    chunkChars: state.settings.chunkChars,
+    punctuationPauses: state.settings.punctuationPauses
+  });
+}
+
 async function changeVoice(voice) {
   state.settings.voice = voice;
   await chrome.storage.local.set({ voice });
@@ -816,6 +866,12 @@ function wire() {
   els.voice.addEventListener('change', () => changeVoice(els.voice.value));
   els.model.addEventListener('change', () => changeModel(els.model.value));
   els.autoScroll.addEventListener('change', () => changeAutoScroll(els.autoScroll.checked));
+  els.chunkWords.addEventListener('input', () => changeChunkWords(els.chunkWords.value));
+  els.chunkChars.addEventListener('input', () => changeChunkChars(els.chunkChars.value));
+  els.punctuationPauses.addEventListener('change', () =>
+    changePunctuationPauses(els.punctuationPauses.checked)
+  );
+  els.resetRhythm.addEventListener('click', () => resetRhythm());
   els.downloadModel.addEventListener('click', () => downloadOrRedownloadModel());
   els.deleteModel.addEventListener('click', () => deleteModel());
 
@@ -877,17 +933,17 @@ async function init() {
   wire();
 
   const stored = await chrome.storage.local.get({
-    voice: DEFAULT_SETTINGS.voice,
-    speed: DEFAULT_SETTINGS.speed,
-    model: DEFAULT_SETTINGS.model,
-    autoScroll: DEFAULT_SETTINGS.autoScroll,
+    ...DEFAULT_SETTINGS,
     hotkeys: DEFAULT_HOTKEYS
   });
   state.settings = {
     voice: VOICES.some((v) => v.id === stored.voice) ? stored.voice : DEFAULT_SETTINGS.voice,
     speed: SPEEDS.includes(Number(stored.speed)) ? Number(stored.speed) : 1,
     model: MODELS[stored.model] ? stored.model : DEFAULT_SETTINGS.model,
-    autoScroll: stored.autoScroll !== false
+    autoScroll: stored.autoScroll !== false,
+    chunkWords: Math.max(6, Math.min(24, Number(stored.chunkWords) || DEFAULT_SETTINGS.chunkWords)),
+    chunkChars: Math.max(60, Math.min(200, Number(stored.chunkChars) || DEFAULT_SETTINGS.chunkChars)),
+    punctuationPauses: stored.punctuationPauses !== false
   };
   state.hotkeys = normalizeHotkeys(stored.hotkeys);
   syncControls();

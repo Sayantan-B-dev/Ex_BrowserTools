@@ -65,6 +65,35 @@
         </div>
       </section>
 
+      <section class="settings rhythm">
+        <div class="section-head">
+          <span>Reading rhythm</span>
+          <button class="link" id="reset-rhythm" type="button">Defaults</button>
+        </div>
+        <label class="field range-field">
+          <span>Chunk size</span>
+          <span class="range-wrap">
+            <input id="chunk-words" type="range" min="6" max="24" step="1" value="14" />
+            <output id="chunk-words-value">14 words</output>
+          </span>
+        </label>
+        <label class="field range-field">
+          <span>Max length</span>
+          <span class="range-wrap">
+            <input id="chunk-chars" type="range" min="60" max="200" step="10" value="120" />
+            <output id="chunk-chars-value">120 chars</output>
+          </span>
+        </label>
+        <div class="field">
+          <span>Pauses</span>
+          <label class="check">
+            <input type="checkbox" id="punctuation-pauses" checked />
+            <span>Pause at commas and semicolons</span>
+          </label>
+        </div>
+        <p class="hint">Larger chunks flow more naturally. Smaller chunks start speaking sooner.</p>
+      </section>
+
       <section class="settings hotkeys">
         <div class="section-head">
           <span>Shortcuts</span>

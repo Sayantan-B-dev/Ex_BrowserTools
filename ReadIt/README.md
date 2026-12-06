@@ -54,6 +54,7 @@ want maximum fidelity and can accept the waiting.
 | **Voice** | Twelve English voices (US and UK, female and male). Changing voice mid-read restarts from the current part in the new voice |
 | **Speed** | 0.75×, 1×, 1.25×, 1.5×, 2× — applied by changing playback rate, not by regenerating audio, so it takes effect immediately |
 | **Model** | Switches between the 8-bit and 32-bit models; the download is cached |
+| **Reading rhythm** | Adjust words and characters per chunk, and toggle punctuation pauses. Larger chunks sound more natural; smaller chunks start sooner |
 | **Shortcuts** | Configurable page-level hotkeys: read the selection, play/pause, or stop |
 | **Activity log** | A rolling, timestamped log of model loads, synthesis timing, playback and errors |
 | **Delete model** | Removes the downloaded model from disk to free space; it downloads again the next time you read |
@@ -120,9 +121,10 @@ Popup / hotkey ──► service worker ──► offscreen document
 ### Why small streamed chunks?
 
 A long article is never handed to the model in one piece, and no single chunk waits for the whole
-selection. Each chunk is a few words (the opening chunk is even smaller), phonemised and synthesised
-separately, then queued. Playback can therefore start after the first few words while later chunks are
-already being generated. If one chunk fails, it is logged and skipped instead of stalling the session.
+selection. Chunks are sized from the popup's **Reading rhythm** controls, with a smaller opening chunk
+so playback starts quickly. Punctuation pauses are optional and only split after a substantial phrase,
+which avoids choppy five-word fragments in comma-heavy text. If one chunk fails, it is logged and
+skipped instead of stalling the session.
 
 ### Measured speed
 
