@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "TrackTab",
-  "version": "1.0.0",
-  "description": "Monitor tab resources, network, uptime, and time spent per site with a local JSON database.",
+  "version": "1.1.0",
+  "description": "Monitor current tab resources, time, system health, browser hardware and built-in AI availability with a local JSON database.",
   "permissions": [
     "tabs",
     "storage",
@@ -11,7 +11,8 @@
     "idle",
     "scripting",
     "system.cpu",
-    "system.memory"
+    "system.memory",
+    "system.storage"
   ],
   "host_permissions": ["<all_urls>"],
   "background": {
