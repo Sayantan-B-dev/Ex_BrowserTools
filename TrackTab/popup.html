@@ -54,6 +54,29 @@
       </div>
     </section>
 
+    <section class="live" aria-label="Live browser facts">
+      <div class="live-row">
+        <span>Browser AI</span>
+        <strong id="aiState">checking...</strong>
+      </div>
+      <div class="live-row">
+        <span>GPU</span>
+        <strong id="gpuState">checking...</strong>
+      </div>
+      <div class="live-row">
+        <span>Battery</span>
+        <strong id="batteryState">checking...</strong>
+      </div>
+      <div class="live-row">
+        <span>Origin storage</span>
+        <strong id="storageState">checking...</strong>
+      </div>
+      <div class="live-row">
+        <span>Fresh scans</span>
+        <strong id="freshState">...</strong>
+      </div>
+    </section>
+
     <button id="openDashboardBig" class="primary" type="button">Open dashboard</button>
   </main>
 
@@ -62,6 +85,7 @@
   </footer>
 
   <script src="utils.js"></script>
+  <script src="diagnostics.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

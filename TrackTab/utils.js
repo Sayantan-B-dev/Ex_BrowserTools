@@ -1,3 +1,35 @@
+const TRACKTAB_FRESH_MS = 10 * 60 * 1000;
+
+function samePageUrl(a, b) {
+  if (!a || !b) return false;
+  try {
+    const left = new URL(a);
+    const right = new URL(b);
+    left.hash = "";
+    right.hash = "";
+    return left.href === right.href;
+  } catch {
+    return a === b;
+  }
+}
+
+function tabMetricsFresh(tab, now) {
+  const at = Number(now) || Date.now();
+  const metrics = tab && tab.metrics;
+  if (!tab || !tab.open || !metrics || !metrics.available) return false;
+  if (!metrics.collectedAt || at - metrics.collectedAt > TRACKTAB_FRESH_MS) return false;
+  if (!metrics.url) return false;
+  if (tab.url && !samePageUrl(metrics.url, tab.url)) return false;
+  return true;
+}
+
+function latestFreshScan(tabs, now) {
+  return (tabs || []).reduce((latest, tab) => {
+    if (!tabMetricsFresh(tab, now)) return latest;
+    return Math.max(latest, tab.metrics.collectedAt || 0);
+  }, 0);
+}
+
 function formatDuration(ms) {
   const total = Math.max(0, Math.round(Number(ms) || 0));
   const totalSeconds = Math.floor(total / 1000);
