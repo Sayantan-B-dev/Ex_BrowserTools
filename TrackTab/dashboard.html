@@ -43,6 +43,17 @@
   <main>
     <section class="cards" id="cards"></section>
 
+    <section class="panel diagnostics">
+      <div class="panel-head">
+        <h2>Live browser &amp; hardware</h2>
+        <span class="muted" id="diagnosticsAt">Collecting...</span>
+        <button id="diagnosticsBtn" class="btn small" type="button">Re-scan</button>
+      </div>
+      <div id="diagnostics" class="diag-grid">
+        <div class="empty">Collecting live browser facts...</div>
+      </div>
+    </section>
+
     <section class="charts">
       <div class="panel">
         <div class="panel-head">
@@ -75,13 +86,13 @@
               <th>Title</th>
               <th>Active</th>
               <th>Uptime</th>
-              <th>Memory</th>
-              <th>Network</th>
+              <th>JS heap</th>
+              <th>Link</th>
               <th>Lag</th>
+              <th>Scan</th>
               <th>Resources</th>
-              <th>Images</th>
-              <th>Streams</th>
-              <th>Cache</th>
+              <th>Media</th>
+              <th>Storage</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -124,13 +135,16 @@
     <h3>TrackTab own stats</h3>
     <div id="ownStats" class="own-grid"></div>
     <p class="muted small-note">
-      Metrics stay local. Updates are event driven with a 1 minute alarm and a 5 minute resource scan.
-      Per tab memory is the page JS heap when the page exposes it. Browsers do not expose full process
-      memory or per tab CPU to extensions on Windows.
+      Metrics stay local. Live summaries only count open tabs whose scan is fresh and still matches the
+      current URL. Stale or closed-tab values stay visible but are marked and excluded from live totals.
+      JS heap is page-reported. Storage is per origin. Browsers do not expose full process memory or per
+      tab CPU to extensions on Windows, and Chrome does not expose arbitrary downloaded model files.
+      Built-in AI rows report the availability state exposed by the browser.
     </p>
   </footer>
 
   <script src="utils.js"></script>
+  <script src="diagnostics.js"></script>
   <script src="dashboard.js"></script>
 </body>
 </html>

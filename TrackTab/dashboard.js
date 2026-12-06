@@ -15,6 +15,9 @@ const els = {
   importInput: document.getElementById("importInput"),
   clearBtn: document.getElementById("clearBtn"),
   cards: document.getElementById("cards"),
+  diagnostics: document.getElementById("diagnostics"),
+  diagnosticsAt: document.getElementById("diagnosticsAt"),
+  diagnosticsBtn: document.getElementById("diagnosticsBtn"),
   donut: document.getElementById("donut"),
   donutTotal: document.getElementById("donutTotal"),
   bars: document.getElementById("bars"),
@@ -45,8 +48,12 @@ const fsSupported =
 const IDB_NAME = "tracktab_db";
 const IDB_STORE = "handles";
 const IDB_KEY = "db";
+const FRESH_MS = typeof TRACKTAB_FRESH_MS === "number" ? TRACKTAB_FRESH_MS : 10 * 60 * 1000;
+const CLOSED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 let currentState = null;
+let diagnostics = null;
+let diagnosticsBusy = false;
 let fileHandle = null;
 let lastWrite = 0;
 let lastWrittenUpdatedAt = 0;
@@ -127,6 +134,10 @@ function mergeStates(local, file) {
 
   const tabs = { ...(base.tabs || {}) };
   for (const [id, tab] of Object.entries(incoming.tabs || {})) {
+    if (!tab) continue;
+    if (!tab.open && Date.now() - (tab.closedAt || tab.lastSeen || 0) > CLOSED_RETENTION_MS) {
+      continue;
+    }
     const current = tabs[id];
     if (!current) {
       tabs[id] = tab;
@@ -177,13 +188,60 @@ function mergeStates(local, file) {
 
   const sessionMap = new Map();
   for (const session of [...(base.sessions || []), ...(incoming.sessions || [])]) {
-    if (session && session.id) sessionMap.set(session.id, session);
+    if (!session || !session.id) continue;
+    const existing = sessionMap.get(session.id);
+    if (
+      !existing ||
+      (session.end || 0) > (existing.end || 0) ||
+      (session.ms || 0) > (existing.ms || 0)
+    ) {
+      sessionMap.set(session.id, session);
+    }
   }
   out.sessions = Array.from(sessionMap.values())
     .sort((a, b) => (a.start || 0) - (b.start || 0))
     .slice(-500);
   out.updatedAt = Math.max(base.updatedAt || 0, incoming.updatedAt || 0);
   return out;
+}
+
+function metricsFreshness(tab, now) {
+  const at = Number(now) || Date.now();
+  const metrics = tab && tab.metrics;
+  if (!tab || !tab.open) return { fresh: false, reason: "tab closed", age: null };
+  if (!metrics) return { fresh: false, reason: "not scanned yet", age: null };
+  const age = metrics.collectedAt ? Math.max(0, at - metrics.collectedAt) : null;
+  if (!metrics.available) {
+    return { fresh: false, reason: metrics.reason || "scan unavailable", age };
+  }
+  if (age == null) return { fresh: false, reason: "scan time missing", age: null };
+  if (age > FRESH_MS) {
+    return { fresh: false, reason: "last scan " + timeAgo(metrics.collectedAt), age };
+  }
+  if (!metrics.url) return { fresh: false, reason: "scan URL missing", age };
+  if (tab.url && !samePageUrl(metrics.url, tab.url)) {
+    return { fresh: false, reason: "page changed since scan", age };
+  }
+  return { fresh: true, reason: "fresh", age };
+}
+
+function safeOrigin(url) {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "";
+  }
+}
+
+function latestScanAt(tabs) {
+  return tabs.reduce((latest, tab) => {
+    const at = tab.metrics && tab.metrics.collectedAt ? tab.metrics.collectedAt : 0;
+    return Math.max(latest, at);
+  }, 0);
+}
+
+function freshScanTabs(tabs, now) {
+  return tabs.filter((tab) => metricsFreshness(tab, now).fresh);
 }
 
 function render(state) {
@@ -194,30 +252,38 @@ function render(state) {
   els.toggleBtn.textContent = enabled ? "Pause tracking" : "Resume tracking";
   els.toggleBtn.classList.toggle("active", enabled);
 
+  const now = Date.now();
   const tabs = Object.values(state.tabs || {}).filter((tab) => tab.domain !== "internal");
   const openTabs = tabs.filter((tab) => tab.open);
+  const freshTabs = freshScanTabs(openTabs, now);
   const domains = Object.values(state.domains || {}).filter((domain) => domain.domain !== "internal");
   const totalActive = domains.reduce((sum, domain) => sum + (domain.activeMs || 0), 0);
   const totalUptime = openTabs.reduce((sum, tab) => sum + (tab.upMs || 0), 0);
+  const scanAt = latestScanAt(freshTabs);
 
   els.statusLine.textContent = enabled
     ? openTabs.length +
       " open tabs, " +
       domains.length +
-      " sites, updated " +
+      " sites, " +
+      freshTabs.length +
+      (freshTabs.length === 1 ? " fresh scan" : " fresh scans") +
+      (scanAt ? ", scanned " + timeAgo(scanAt) : "") +
+      ", updated " +
       timeAgo(state.updatedAt)
     : "Tracking paused, updated " + timeAgo(state.updatedAt);
 
-  renderCards(state, tabs, openTabs, domains, totalActive, totalUptime);
+  renderCards(state, openTabs, freshTabs, domains, totalActive, totalUptime, scanAt);
   renderDonut(domains);
   renderBars(openTabs);
   renderTabsTable(tabs);
   renderDomainsTable(domains, tabs);
   renderSessions(state.sessions || []);
-  renderOwn(state);
+  renderOwn(state, freshTabs, scanAt);
+  if (diagnostics) renderDiagnostics(diagnostics);
 }
 
-function renderCards(state, tabs, openTabs, domains, totalActive, totalUptime) {
+function renderCards(state, openTabs, freshTabs, domains, totalActive, totalUptime, scanAt) {
   const memory = state.system && state.system.memory;
   const memoryText =
     memory && memory.capacity
@@ -228,18 +294,24 @@ function renderCards(state, tabs, openTabs, domains, totalActive, totalUptime) {
       ? state.system.cpuUsage + "%"
       : "n/a";
 
-  const latestNetwork = tabs
+  const latestNetwork = freshTabs
     .filter((tab) => tab.metrics && tab.metrics.conn)
     .sort((a, b) => (b.metrics.collectedAt || 0) - (a.metrics.collectedAt || 0))[0];
   const networkText = latestNetwork
     ? latestNetwork.metrics.conn.effectiveType || "unknown"
     : "n/a";
 
-  const cacheBytes = tabs.reduce(
-    (sum, tab) => sum + ((tab.metrics && tab.metrics.storage && tab.metrics.storage.usage) || 0),
-    0
-  );
-  const heapBytes = tabs.reduce(
+  const originStorage = new Map();
+  for (const tab of freshTabs) {
+    const metrics = tab.metrics;
+    if (!metrics || !metrics.storage || !metrics.storage.usage) continue;
+    const origin = safeOrigin(metrics.url || tab.url);
+    if (!origin) continue;
+    originStorage.set(origin, Math.max(originStorage.get(origin) || 0, metrics.storage.usage));
+  }
+  const storageBytes = Array.from(originStorage.values()).reduce((sum, value) => sum + value, 0);
+
+  const heapBytes = freshTabs.reduce(
     (sum, tab) => sum + ((tab.metrics && tab.metrics.mem && tab.metrics.mem.used) || 0),
     0
   );
@@ -249,11 +321,12 @@ function renderCards(state, tabs, openTabs, domains, totalActive, totalUptime) {
     ["Sites", String(domains.length), "tracked domains"],
     ["Active time", formatDuration(totalActive), "watched tab only"],
     ["Uptime", formatDuration(totalUptime), "open tabs"],
-    ["System CPU", cpuText, "system wide"],
+    ["Fresh scans", freshTabs.length + " / " + openTabs.length, scanAt ? "scanned " + timeAgo(scanAt) : "none fresh"],
+    ["System CPU", cpuText, state.system && state.system.collectedAt ? "sampled " + timeAgo(state.system.collectedAt) : "system wide"],
     ["Memory", memoryText, "system wide"],
-    ["JS heap", formatBytes(heapBytes), "pages reporting"],
-    ["Network", networkText, "latest page"],
-    ["Cache", formatBytes(cacheBytes), "page storage"]
+    ["JS heap", formatBytes(heapBytes), "fresh page scans"],
+    ["Network", networkText, latestNetwork ? "latest fresh scan" : "no fresh scan"],
+    ["Origin storage", formatBytes(storageBytes), originStorage.size + " unique origins"]
   ];
 
   els.cards.innerHTML = cards
@@ -418,35 +491,78 @@ function renderTabsTable(tabs) {
   els.tabsBody.innerHTML = list
     .map((tab) => {
       const metrics = tab.metrics || {};
+      const freshness = metricsFreshness(tab);
+      const stale = !freshness.fresh;
+      const staleClass = stale ? " stale-cell" : "";
+      const staleTitle = stale ? "Stale: " + freshness.reason + ". " : "";
       const memory = metrics.mem && metrics.mem.used ? formatBytes(metrics.mem.used) : "n/a";
       const memoryTitle = metrics.mem
-        ? "used " + formatBytes(metrics.mem.used) + " of " + formatBytes(metrics.mem.limit)
-        : "";
+        ? staleTitle + "used " + formatBytes(metrics.mem.used) + " of " + formatBytes(metrics.mem.limit)
+        : staleTitle + "JS heap not exposed";
       const network = metrics.conn && metrics.conn.effectiveType ? metrics.conn.effectiveType : "n/a";
       const networkTitle = metrics.conn
-        ? metrics.conn.downlink + " Mbps, " + metrics.conn.rtt + " ms RTT"
-        : "";
+        ? staleTitle + metrics.conn.downlink + " Mbps, " + metrics.conn.rtt + " ms RTT"
+        : staleTitle + "connection info not exposed";
       const lag = metrics.available && typeof metrics.lagMs === "number" ? metrics.lagMs + " ms" : "n/a";
-      const resources = metrics.available ? formatNumber(metrics.resources) : "n/a";
-      const images = metrics.available
-        ? formatNumber(metrics.imageCount) +
-          (metrics.imageBytes ? " / " + formatBytes(metrics.imageBytes) : "")
+      const lagTitle =
+        metrics.visibility === "hidden"
+          ? staleTitle + "lag is not sampled while the tab is hidden"
+          : staleTitle + "event loop delay proxy";
+      const resources = metrics.available
+        ? formatNumber(metrics.resources) + " · " + formatBytes(metrics.transferBytes)
         : "n/a";
-      const streams = metrics.available ? formatNumber(metrics.streamCount) : "n/a";
-      const cache = metrics.storage && metrics.storage.usage
-        ? formatBytes(metrics.storage.usage)
-        : metrics.available
-          ? formatBytes(metrics.decodedBytes)
-          : "n/a";
-      const cacheTitle = metrics.cachedResources
-        ? metrics.cachedResources + " cached resources"
+      const resourceTitle = metrics.available
+        ? staleTitle +
+          "decoded " +
+          formatBytes(metrics.decodedBytes) +
+          ", " +
+          formatNumber(metrics.cachedResources) +
+          " cached"
+        : staleTitle + "not scanned";
+      const media = metrics.available
+        ? formatNumber(metrics.imageCount) +
+          " img / " +
+          formatNumber(metrics.streamCount) +
+          " stream"
+        : "n/a";
+      const mediaTitle = metrics.available
+        ? staleTitle +
+          "image bytes " +
+          formatBytes(metrics.imageBytes) +
+          "; video/audio resources " +
+          formatNumber(metrics.streamCount)
+        : staleTitle + "not scanned";
+      const storage = metrics.storage && metrics.storage.usage ? formatBytes(metrics.storage.usage) : "n/a";
+      const storageDetails = metrics.storage && metrics.storage.usageDetails
+        ? Object.entries(metrics.storage.usageDetails)
+            .filter(([, value]) => value > 0)
+            .map(([key, value]) => key + " " + formatBytes(value))
+            .join(", ")
         : "";
+      const storageTitle = metrics.storage
+        ? staleTitle +
+          "origin storage; quota " +
+          formatBytes(metrics.storage.quota) +
+          (storageDetails ? "; " + storageDetails : "")
+        : staleTitle + "origin storage not exposed";
       const title = tab.title || tab.url || "";
       const status = tab.open ? "" : ' <span class="badge">closed</span>';
+      const scanLabel = tab.open
+        ? freshness.fresh
+          ? "fresh · " + timeAgo(metrics.collectedAt)
+          : freshness.age == null
+            ? "never"
+            : timeAgo(metrics.collectedAt)
+        : "closed";
+      const scanClass = tab.open ? (freshness.fresh ? "fresh" : "stale") : "closed";
+      const scanTitle = tab.open
+        ? freshness.reason + (metrics.url ? " · " + metrics.url : "")
+        : "closed tab; metrics are historical";
 
       return (
         '<tr class="' +
         (tab.open ? "" : "closed-row") +
+        (stale ? " stale-row" : "") +
         '">' +
         '<td class="site"><span class="site-name" title="' +
         escapeHtml(tab.domain) +
@@ -459,6 +575,7 @@ function renderTabsTable(tabs) {
         escapeHtml(title) +
         '">' +
         escapeHtml(title) +
+        (stale ? ' <span class="badge stale">' + (tab.open ? "stale" : "archived") + "</span>" : "") +
         "</td>" +
         "<td>" +
         formatDuration(tab.activeMs) +
@@ -466,37 +583,61 @@ function renderTabsTable(tabs) {
         "<td>" +
         formatDuration(tab.upMs) +
         "</td>" +
-        '<td title="' +
+        '<td class="' +
+        staleClass.trim() +
+        '" title="' +
         escapeHtml(memoryTitle) +
         '">' +
         memory +
         "</td>" +
-        '<td title="' +
+        '<td class="' +
+        staleClass.trim() +
+        '" title="' +
         escapeHtml(networkTitle) +
         '">' +
         escapeHtml(network) +
         "</td>" +
-        "<td>" +
+        '<td class="' +
+        staleClass.trim() +
+        '" title="' +
+        escapeHtml(lagTitle) +
+        '">' +
         lag +
         "</td>" +
-        "<td>" +
+        '<td><span class="scan-badge ' +
+        scanClass +
+        '" title="' +
+        escapeHtml(scanTitle) +
+        '">' +
+        scanLabel +
+        "</span></td>" +
+        '<td class="' +
+        staleClass.trim() +
+        '" title="' +
+        escapeHtml(resourceTitle) +
+        '">' +
         resources +
         "</td>" +
-        "<td>" +
-        images +
-        "</td>" +
-        "<td>" +
-        streams +
-        "</td>" +
-        '<td title="' +
-        escapeHtml(cacheTitle) +
+        '<td class="' +
+        staleClass.trim() +
+        '" title="' +
+        escapeHtml(mediaTitle) +
         '">' +
-        cache +
+        media +
+        "</td>" +
+        '<td class="' +
+        staleClass.trim() +
+        '" title="' +
+        escapeHtml(storageTitle) +
+        '">' +
+        storage +
         "</td>" +
         '<td class="row-actions">' +
-        '<button class="icon-btn" data-action="collect" data-tab="' +
-        tab.id +
-        '" type="button">Scan</button>' +
+        (tab.open
+          ? '<button class="icon-btn" data-action="collect" data-tab="' +
+            tab.id +
+            '" type="button">Scan</button>'
+          : "") +
         '<button class="icon-btn danger" data-action="delete-tab" data-tab="' +
         tab.id +
         '" type="button">Delete</button>' +
@@ -517,6 +658,7 @@ function renderDomainsTable(domains, tabs) {
 
   const tabCounts = {};
   for (const tab of tabs) {
+    if (!tab.open) continue;
     tabCounts[tab.domain] = (tabCounts[tab.domain] || 0) + 1;
   }
 
@@ -563,30 +705,51 @@ function renderSessions(sessions) {
     return;
   }
 
+  const today = new Date();
   els.sessions.innerHTML = list
-    .map(
-      (session) =>
+    .map((session) => {
+      const date = new Date(session.start);
+      const sameDay =
+        date.getFullYear() === today.getFullYear() &&
+        date.getMonth() === today.getMonth() &&
+        date.getDate() === today.getDate();
+      const when = sameDay
+        ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        : date.toLocaleString([], {
+            month: "short",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit"
+          });
+      return (
         '<div class="session-row">' +
         '<span class="session-domain">' +
         escapeHtml(session.domain) +
         "</span>" +
-        '<span class="session-time">' +
-        escapeHtml(new Date(session.start).toLocaleTimeString()) +
+        '<span class="session-time" title="' +
+        escapeHtml(date.toLocaleString()) +
+        '">' +
+        escapeHtml(when) +
         "</span>" +
         '<span class="session-dur">' +
         formatDuration(session.ms) +
         "</span>" +
         "</div>"
-    )
+      );
+    })
     .join("");
 }
 
-function renderOwn(state) {
+function renderOwn(state, freshTabs, scanAt) {
   const own = state.own || {};
   const dashHeap =
     performance.memory && performance.memory.usedJSHeapSize
       ? formatBytes(performance.memory.usedJSHeapSize)
       : "n/a";
+  const allOpen = Object.values(state.tabs || {}).filter(
+    (tab) => tab.open && tab.domain !== "internal"
+  );
+  const staleOpen = allOpen.length - freshTabs.length;
 
   const items = [
     ["Worker starts", formatNumber(own.boots)],
@@ -594,9 +757,13 @@ function renderOwn(state) {
     ["Metric scans", formatNumber(own.collects)],
     ["Last scan", own.lastCollect ? timeAgo(own.lastCollect) : "never"],
     ["Scan time", own.collectMs ? formatNumber(own.collectMs) + " ms" : "n/a"],
+    ["Fresh scans", freshTabs.length + " / " + allOpen.length],
+    ["Stale open tabs", formatNumber(Math.max(0, staleOpen))],
+    ["Latest scan", scanAt ? timeAgo(scanAt) : "never"],
+    ["System sample", state.system && state.system.collectedAt ? timeAgo(state.system.collectedAt) : "never"],
     ["Storage", own.storageBytes ? formatBytes(own.storageBytes) : "n/a"],
     ["Dashboard heap", dashHeap],
-    ["DOM nodes", formatNumber(document.getElementsByTagName("*").length)],
+    ["Dashboard DOM", formatNumber(document.getElementsByTagName("*").length)],
     ["File save", lastWrite ? timeAgo(lastWrite) : "never"]
   ];
 
@@ -615,6 +782,341 @@ function renderOwn(state) {
     .join("");
 }
 
+function diagRow(label, value, options) {
+  const opts = options || {};
+  return (
+    '<div class="diag-row"' +
+    (opts.title ? ' title="' + escapeHtml(opts.title) + '"' : "") +
+    '><span class="diag-label">' +
+    escapeHtml(label) +
+    '</span><span class="diag-value' +
+    (opts.mono ? " mono" : "") +
+    '">' +
+    (opts.html ? value : escapeHtml(value)) +
+    "</span></div>"
+  );
+}
+
+function stateBadge(state, text) {
+  return (
+    '<span class="state-badge state-' +
+    escapeHtml(state) +
+    '">' +
+    escapeHtml(text) +
+    "</span>"
+  );
+}
+
+function diagGroup(title, rows, hint) {
+  return (
+    '<div class="diag-group"><h3>' +
+    escapeHtml(title) +
+    '</h3><div class="diag-rows">' +
+    rows.join("") +
+    "</div>" +
+    (hint ? '<p class="diag-hint">' + escapeHtml(hint) + "</p>" : "") +
+    "</div>"
+  );
+}
+
+function renderDiagnostics(diag) {
+  if (!diag || !els.diagnostics) return;
+  els.diagnosticsAt.textContent = "scanned " + timeAgo(diag.collectedAt);
+
+  const groups = [];
+
+  const aiRows = [];
+  if (diag.ai && diag.ai.models && diag.ai.models.length) {
+    for (const model of diag.ai.models) {
+      aiRows.push(
+        diagRow(model.name, stateBadge(model.state, model.label), {
+          html: true,
+          title: model.raw ? "API value: " + model.raw : ""
+        })
+      );
+    }
+    aiRows.push(
+      diagRow("Ready models", diag.ai.ready + " / " + diag.ai.models.length)
+    );
+  } else {
+    aiRows.push(diagRow("Built-in AI API", "not exposed by this browser"));
+  }
+  groups.push(
+    diagGroup(
+      "Built-in AI models",
+      aiRows,
+      "Availability only. TrackTab never downloads or runs a model; Chrome does not expose raw model files."
+    )
+  );
+
+  const gpuRows = [];
+  if (diag.gpu) {
+    gpuRows.push(diagRow("WebGPU", diag.gpu.supported ? "available" : "not exposed"));
+    if (diag.gpu.adapter) {
+      if (diag.gpu.adapter.vendor) gpuRows.push(diagRow("Vendor", diag.gpu.adapter.vendor));
+      if (diag.gpu.adapter.architecture)
+        gpuRows.push(diagRow("Architecture", diag.gpu.adapter.architecture));
+      if (diag.gpu.adapter.device) gpuRows.push(diagRow("Device", diag.gpu.adapter.device));
+      if (diag.gpu.adapter.description)
+        gpuRows.push(diagRow("Description", diag.gpu.adapter.description));
+      gpuRows.push(
+        diagRow(
+          "Features",
+          diag.gpu.features.length ? formatNumber(diag.gpu.features.length) + " advertised" : "none",
+          { title: diag.gpu.features.join(", ") }
+        )
+      );
+    } else if (diag.gpu.reason) {
+      gpuRows.push(diagRow("Adapter", diag.gpu.reason));
+    }
+  }
+  const hardware = diag.hardware || {};
+  const cpu = diag.system && diag.system.cpu;
+  const memory = diag.system && diag.system.memory;
+  if (cpu) {
+    gpuRows.push(diagRow("CPU", cpu.modelName || "unknown"));
+    gpuRows.push(diagRow("CPU cores", formatNumber(cpu.numOfProcessors)));
+  } else if (hardware.cores != null) {
+    gpuRows.push(diagRow("Logical cores", formatNumber(hardware.cores)));
+  }
+  if (memory) {
+    gpuRows.push(
+      diagRow(
+        "System memory",
+        formatBytes(memory.capacity - memory.availableCapacity) +
+          " / " +
+          formatBytes(memory.capacity)
+      )
+    );
+  }
+  if (hardware.deviceMemory != null) {
+    gpuRows.push(diagRow("Device memory hint", hardware.deviceMemory + " GB"));
+  }
+  if (hardware.screen) {
+    gpuRows.push(
+      diagRow(
+        "Screen",
+        hardware.screen.width +
+          "×" +
+          hardware.screen.height +
+          " @ " +
+          (hardware.screen.devicePixelRatio || 1) +
+          "x"
+      )
+    );
+  }
+  groups.push(diagGroup("Hardware & graphics", gpuRows));
+
+  const browserRows = [];
+  const browser = diag.browser || {};
+  if (browser.brands && browser.brands.length) {
+    browserRows.push(
+      diagRow(
+        "Brands",
+        browser.brands.map((brand) => brand.brand + " " + brand.version).join(", ")
+      )
+    );
+  }
+  if (browser.highEntropy) {
+    const high = browser.highEntropy;
+    if (high.fullVersionList) {
+      browserRows.push(
+        diagRow(
+          "Full versions",
+          high.fullVersionList.map((brand) => brand.brand + " " + brand.version).join(", ")
+        )
+      );
+    }
+    if (high.architecture) {
+      browserRows.push(
+        diagRow(
+          "Architecture",
+          high.architecture + (high.bitness ? " (" + high.bitness + "-bit)" : "")
+        )
+      );
+    }
+    if (high.platformVersion) browserRows.push(diagRow("Platform version", high.platformVersion));
+  }
+  if (browser.platform) browserRows.push(diagRow("Platform", browser.platform));
+  if (browser.mobile != null) browserRows.push(diagRow("Mobile", browser.mobile ? "yes" : "no"));
+  if (hardware.timezone) browserRows.push(diagRow("Timezone", hardware.timezone));
+  if (hardware.languages && hardware.languages.length) {
+    browserRows.push(diagRow("Languages", hardware.languages.join(", ")));
+  }
+  if (browser.userAgent) {
+    browserRows.push(
+      diagRow("User agent", browser.userAgent, {
+        mono: true,
+        title: browser.userAgent
+      })
+    );
+  }
+  groups.push(diagGroup("Browser identity", browserRows));
+
+  const network = diag.network || {};
+  groups.push(
+    diagGroup("Network", [
+      diagRow("Online", network.online ? "yes" : "no"),
+      diagRow("Effective type", network.effectiveType || "unknown"),
+      diagRow(
+        "Downlink",
+        network.downlink == null ? "n/a" : network.downlink + " Mbps"
+      ),
+      diagRow("RTT", network.rtt == null ? "n/a" : network.rtt + " ms"),
+      diagRow(
+        "Save data",
+        network.saveData == null ? "n/a" : network.saveData ? "on" : "off"
+      )
+    ])
+  );
+
+  const storageRows = [];
+  const storage = diag.storage || {};
+  if (storage.supported) {
+    storageRows.push(
+      diagRow(
+        "Origin storage",
+        formatBytes(storage.usage) + " / " + formatBytes(storage.quota)
+      )
+    );
+    storageRows.push(
+      diagRow(
+        "Persisted",
+        storage.persisted == null ? "n/a" : storage.persisted ? "yes" : "no"
+      )
+    );
+    if (storage.usageDetails) {
+      const detail = Object.entries(storage.usageDetails)
+        .filter(([, value]) => value > 0)
+        .map(([key, value]) => key + " " + formatBytes(value))
+        .join(", ");
+      if (detail) storageRows.push(diagRow("Usage detail", detail));
+    }
+  } else {
+    storageRows.push(diagRow("Origin storage", "not exposed"));
+  }
+  const disks = (diag.system && diag.system.disks) || [];
+  if (disks.length) {
+    for (const disk of disks) {
+      storageRows.push(
+        diagRow(
+          disk.name || disk.id || "Disk",
+          formatBytes(disk.availableCapacity) + " free / " + formatBytes(disk.capacity),
+          { title: disk.type || "" }
+        )
+      );
+    }
+  }
+  groups.push(diagGroup("Storage", storageRows));
+
+  const permissionRows = [];
+  if (diag.permissions && diag.permissions.length) {
+    for (const permission of diag.permissions) {
+      if (permission.state === "unsupported") continue;
+      permissionRows.push(
+        diagRow(
+          permission.name,
+          stateBadge(permission.state, permission.state),
+          { html: true }
+        )
+      );
+    }
+  }
+  if (!permissionRows.length) {
+    permissionRows.push(diagRow("Permissions API", "not exposed"));
+  }
+  groups.push(
+    diagGroup("Permission states", permissionRows, "No permission prompt is triggered by this scan.")
+  );
+
+  const mediaRows = [];
+  const media = diag.media;
+  if (media && media.supported) {
+    mediaRows.push(diagRow("Cameras", formatNumber(media.videoInput)));
+    mediaRows.push(diagRow("Microphones", formatNumber(media.audioInput)));
+    mediaRows.push(diagRow("Speakers", formatNumber(media.audioOutput)));
+    mediaRows.push(
+      diagRow(
+        "Device labels",
+        media.labelsAvailable ? "visible" : "hidden until a permission is granted"
+      )
+    );
+  } else {
+    mediaRows.push(diagRow("Media devices", "not exposed"));
+  }
+  groups.push(diagGroup("Media devices", mediaRows));
+
+  const batteryRows = [];
+  const battery = diag.battery;
+  if (battery && battery.supported && battery.level != null) {
+    batteryRows.push(
+      diagRow("Level", Math.round(battery.level * 100) + "%")
+    );
+    batteryRows.push(diagRow("Charging", battery.charging ? "yes" : "no"));
+    if (battery.charging && Number.isFinite(battery.chargingTime)) {
+      batteryRows.push(diagRow("Full in", formatDuration(battery.chargingTime * 1000)));
+    }
+    if (!battery.charging && Number.isFinite(battery.dischargingTime)) {
+      batteryRows.push(
+        diagRow("Empty in", formatDuration(battery.dischargingTime * 1000))
+      );
+    }
+  } else {
+    batteryRows.push(diagRow("Battery", "not exposed"));
+  }
+  groups.push(diagGroup("Battery", batteryRows));
+
+  const extensionRows = [];
+  if (diag.extension) {
+    extensionRows.push(diagRow("TrackTab version", diag.extension.version));
+  }
+  if (diag.platform) {
+    extensionRows.push(
+      diagRow("Operating system", diag.platform.os + " · " + diag.platform.arch)
+    );
+  }
+  if (diag.idle) extensionRows.push(diagRow("Idle state", diag.idle));
+  if (hardware.maxTouchPoints != null)
+    extensionRows.push(diagRow("Touch points", formatNumber(hardware.maxTouchPoints)));
+  if (hardware.pdfViewerEnabled != null)
+    extensionRows.push(diagRow("PDF viewer", hardware.pdfViewerEnabled ? "enabled" : "disabled"));
+  extensionRows.push(
+    diagRow("Cross-origin isolated", hardware.crossOriginIsolated ? "yes" : "no")
+  );
+  groups.push(diagGroup("Extension context", extensionRows));
+
+  els.diagnostics.innerHTML = groups.join("");
+}
+
+async function collectDiagnostics() {
+  if (diagnosticsBusy) return;
+  diagnosticsBusy = true;
+  if (els.diagnosticsBtn) {
+    els.diagnosticsBtn.disabled = true;
+    els.diagnosticsBtn.textContent = "Scanning...";
+  }
+  try {
+    if (self.TrackTabDiagnostics) {
+      diagnostics = await self.TrackTabDiagnostics.collect();
+      renderDiagnostics(diagnostics);
+    }
+  } catch (error) {
+    if (els.diagnostics) {
+      els.diagnostics.innerHTML =
+        '<div class="empty">Diagnostics unavailable: ' +
+        escapeHtml(String((error && error.message) || error)) +
+        "</div>";
+    }
+    if (els.diagnosticsAt) els.diagnosticsAt.textContent = "scan failed";
+  } finally {
+    diagnosticsBusy = false;
+    if (els.diagnosticsBtn) {
+      els.diagnosticsBtn.disabled = false;
+      els.diagnosticsBtn.textContent = "Re-scan";
+    }
+  }
+}
+
 async function refreshState() {
   const response = await send("getState");
   if (response.ok) render(response.state);
@@ -629,6 +1131,7 @@ async function refreshMetrics() {
       render(response.state);
       scheduleFileWrite();
     }
+    await collectDiagnostics();
   } finally {
     els.refreshBtn.disabled = false;
     els.refreshBtn.textContent = "Refresh metrics";
@@ -931,6 +1434,7 @@ document.addEventListener("click", async (event) => {
 
 els.refreshBtn.addEventListener("click", refreshMetrics);
 els.toggleBtn.addEventListener("click", toggleTracking);
+els.diagnosticsBtn.addEventListener("click", collectDiagnostics);
 els.linkBtn.addEventListener("click", linkFile);
 els.openFileBtn.addEventListener("click", openExistingFile);
 els.reconnectBtn.addEventListener("click", reconnectFile);
@@ -976,6 +1480,7 @@ async function boot() {
   applyBrowserFallback();
   await refreshState();
   await loadStoredHandle();
+  collectDiagnostics().catch(() => {});
 
   setInterval(refreshState, 15000);
 
