@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "ReadYourBooks",
+  "version": "1.0.0",
+  "description": "Read PDFs, Word docs, decks and text in a side panel while you browse. Local notes, highlights, favourite folders and reading stats.",
+  "permissions": ["sidePanel", "storage", "unlimitedStorage", "contextMenus"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "ReadYourBooks — open the reader"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "commands": {
+    "open-panel": {
+      "suggested_key": {
+        "default": "Alt+Shift+R"
+      },
+      "description": "Open ReadYourBooks"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; worker-src 'self'"
+  },
+  "minimum_chrome_version": "116"
+}

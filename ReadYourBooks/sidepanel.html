@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ReadYourBooks</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <svg class="svg-sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="i-book" viewBox="0 0 24 24">
+        <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z" />
+        <path d="M4 5.5v16" />
+        <path d="M8 7h8M8 11h6" />
+      </symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24">
+        <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z" />
+      </symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24">
+        <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+      </symbol>
+      <symbol id="i-contrast" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M12 3.5v17" />
+        <path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none" />
+      </symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="3.2" />
+        <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.64 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6h.09A1.7 1.7 0 0 0 10.1 3.05V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z" />
+      </symbol>
+      <symbol id="i-left" viewBox="0 0 24 24">
+        <path d="M15 5l-7 7 7 7" />
+      </symbol>
+      <symbol id="i-right" viewBox="0 0 24 24">
+        <path d="M9 5l7 7-7 7" />
+      </symbol>
+      <symbol id="i-list" viewBox="0 0 24 24">
+        <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="10.5" cy="10.5" r="6.5" />
+        <path d="M15.5 15.5L21 21" />
+      </symbol>
+      <symbol id="i-speaker" viewBox="0 0 24 24">
+        <path d="M4 9h3l5-4v14l-5-4H4z" />
+        <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" />
+      </symbol>
+      <symbol id="i-down" viewBox="0 0 24 24">
+        <path d="M12 4v14M6 12l6 6 6-6" />
+      </symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24">
+        <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+        <circle cx="12" cy="12" r="2.8" />
+      </symbol>
+      <symbol id="i-note" viewBox="0 0 24 24">
+        <path d="M4 4h11l5 5v11H4z" />
+        <path d="M15 4v5h5M8 13h8M8 17h5" />
+      </symbol>
+      <symbol id="i-pencil" viewBox="0 0 24 24">
+        <path d="M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z" />
+        <path d="M13.5 6.5l3 3" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M12 5v14M5 12h14" />
+      </symbol>
+      <symbol id="i-x" viewBox="0 0 24 24">
+        <path d="M6 6l12 12M18 6L6 18" />
+      </symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24">
+        <path d="M9 3h6l-1 6 4 4v2H6v-2l4-4z" />
+        <path d="M12 15v6" />
+      </symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24">
+        <path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5" />
+      </symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24">
+        <path d="M20 11a8 8 0 1 0-.8 4.5" />
+        <path d="M20 5v6h-6" />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 3v12M7 10l5 5 5-5M4 20h16" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="M4 12.5l5 5L20 6.5" />
+      </symbol>
+      <symbol id="i-play" viewBox="0 0 24 24">
+        <path d="M7 4l13 8-13 8z" />
+      </symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24">
+        <path d="M7 4v16M17 4v16" />
+      </symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24">
+        <rect x="6" y="6" width="12" height="12" rx="1.5" />
+      </symbol>
+      <symbol id="i-highlight" viewBox="0 0 24 24">
+        <path d="M9 14l-4 4v2h4l4-4M13 16L21 8l-4-4-8 8z" />
+      </symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24">
+        <path d="M12 16V4M7 9l5-5 5 5M4 20h16" />
+      </symbol>
+      <symbol id="i-folder-plus" viewBox="0 0 24 24">
+        <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z" />
+        <path d="M12 11v5M9.5 13.5h5" />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24">
+        <circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+        <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+        <circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none" />
+      </symbol>
+    </svg>
+
+    <div class="app" id="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg class="icon"><use href="#i-book"></use></svg>
+          </span>
+          <div class="brand-text">
+            <strong>ReadYourBooks</strong>
+            <span>local reading side panel</span>
+          </div>
+        </div>
+        <div class="top-actions">
+          <button class="icon-btn" id="themeBtn" title="Change theme" aria-label="Change theme">
+            <svg class="icon"><use href="#i-contrast"></use></svg>
+          </button>
+          <button class="icon-btn" id="settingsBtn" title="Settings" aria-label="Settings">
+            <svg class="icon"><use href="#i-settings"></use></svg>
+          </button>
+        </div>
+      </header>
+
+      <nav class="tabs" role="tablist" aria-label="Sections">
+        <button class="tab active" data-view="reader" role="tab" aria-selected="true">
+          <svg class="icon"><use href="#i-book"></use></svg><span>Reader</span>
+        </button>
+        <button class="tab" data-view="library" role="tab" aria-selected="false">
+          <svg class="icon"><use href="#i-grid"></use></svg><span>Library</span>
+        </button>
+        <button class="tab" data-view="folders" role="tab" aria-selected="false">
+          <svg class="icon"><use href="#i-folder"></use></svg><span>Folders</span>
+        </button>
+        <button class="tab" data-view="stats" role="tab" aria-selected="false">
+          <svg class="icon"><use href="#i-chart"></use></svg><span>Stats</span>
+        </button>
+      </nav>
+
+      <main class="main">
+        <section class="view" id="viewReader" data-view-panel="reader">
+          <div class="empty" id="emptyState">
+            <div class="dropzone" id="dropzone">
+              <span class="drop-mark" aria-hidden="true">
+                <svg class="icon"><use href="#i-book"></use></svg>
+              </span>
+              <h1>Read anything,<br />without leaving the page.</h1>
+              <p>Drop a PDF, Word document, slide deck, Markdown file or image here.</p>
+              <div class="empty-actions">
+                <button class="btn btn-primary" id="browseBtn">
+                  <svg class="icon"><use href="#i-upload"></use></svg>
+                  Browse file
+                </button>
+                <button class="btn btn-ghost" id="emptyFolderBtn">
+                  <svg class="icon"><use href="#i-folder-plus"></use></svg>
+                  Add folder
+                </button>
+              </div>
+              <div class="drop-hint">PDF · DOCX · PPTX · MD · TXT · HTML · CSV · JSON · images</div>
+            </div>
+            <div class="recent-mini" id="recentMini"></div>
+            <p class="privacy-note">Everything stays on this device. Notes, highlights and folders are local.</p>
+          </div>
+
+          <div class="reader" id="readerState" hidden>
+            <div class="reader-head">
+              <button class="icon-btn" id="backBtn" title="Back to library" aria-label="Back to library">
+                <svg class="icon"><use href="#i-left"></use></svg>
+              </button>
+              <div class="doc-heading">
+                <h1 id="docTitle">Document</h1>
+                <span id="docMeta">—</span>
+              </div>
+              <button class="icon-btn" id="readerNoteBtn" title="Open notes" aria-label="Open notes">
+                <svg class="icon"><use href="#i-note"></use></svg>
+              </button>
+            </div>
+
+            <div class="reader-tools">
+              <div class="tool-group">
+                <button class="icon-btn" id="prevPage" title="Previous page" aria-label="Previous page">
+                  <svg class="icon"><use href="#i-left"></use></svg>
+                </button>
+                <label class="page-jump">
+                  <input id="pageInput" type="number" min="1" value="1" aria-label="Page number" />
+                  <span id="pageTotal">/ 1</span>
+                </label>
+                <button class="icon-btn" id="nextPage" title="Next page" aria-label="Next page">
+                  <svg class="icon"><use href="#i-right"></use></svg>
+                </button>
+              </div>
+              <div class="tool-group" id="zoomGroup">
+                <button class="chip" id="zoomOut" title="Zoom out" aria-label="Zoom out">−</button>
+                <button class="chip" id="zoomLabel" title="Fit width" aria-label="Fit width">100%</button>
+                <button class="chip" id="zoomIn" title="Zoom in" aria-label="Zoom in">+</button>
+              </div>
+              <div class="tool-group tools-right">
+                <button class="icon-btn" id="tocBtn" title="Contents" aria-label="Contents">
+                  <svg class="icon"><use href="#i-list"></use></svg>
+                </button>
+                <button class="icon-btn" id="findBtn" title="Find in document" aria-label="Find in document">
+                  <svg class="icon"><use href="#i-search"></use></svg>
+                </button>
+                <button class="icon-btn" id="ttsBtn" title="Read aloud" aria-label="Read aloud">
+                  <svg class="icon"><use href="#i-speaker"></use></svg>
+                </button>
+                <button class="icon-btn" id="autoBtn" title="Auto-scroll" aria-label="Auto-scroll">
+                  <svg class="icon"><use href="#i-down"></use></svg>
+                </button>
+                <button class="icon-btn" id="focusBtn" title="Focus mode" aria-label="Focus mode">
+                  <svg class="icon"><use href="#i-eye"></use></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="viewer" id="viewer" tabindex="0" aria-label="Document content"></div>
+            <div class="reader-progress"><i id="progressBar"></i></div>
+          </div>
+        </section>
+
+        <section class="view" id="viewLibrary" data-view-panel="library" hidden>
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">Shelf</span>
+              <h1>Library</h1>
+            </div>
+            <button class="btn btn-ghost btn-small" id="libraryBrowse">
+              <svg class="icon"><use href="#i-upload"></use></svg>
+              Browse
+            </button>
+          </div>
+          <div class="section-tools">
+            <label class="search-field">
+              <svg class="icon"><use href="#i-search"></use></svg>
+              <input id="librarySearch" type="search" placeholder="Search titles and text" />
+            </label>
+            <select id="librarySort" aria-label="Sort library">
+              <option value="recent">Recent</option>
+              <option value="name">Name</option>
+              <option value="progress">Progress</option>
+              <option value="pinned">Pinned</option>
+            </select>
+          </div>
+          <div class="card-list" id="libraryList"></div>
+          <div class="placeholder" id="libraryEmpty" hidden>
+            <span class="placeholder-mark" aria-hidden="true">
+              <svg class="icon"><use href="#i-grid"></use></svg>
+            </span>
+            <h2>Nothing on the shelf yet</h2>
+            <p>Open a file and it appears here with your progress, notes and highlights.</p>
+          </div>
+        </section>
+
+        <section class="view" id="viewFolders" data-view-panel="folders" hidden>
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">Sources</span>
+              <h1>Favourite folders</h1>
+            </div>
+            <button class="btn btn-primary btn-small" id="addFolderBtn">
+              <svg class="icon"><use href="#i-folder-plus"></use></svg>
+              Add folder
+            </button>
+          </div>
+          <p class="hint">Folders stay on your disk. Drag one onto the panel, or add it here. Opened files are copied locally so you can resume without the original folder.</p>
+          <div class="folder-list" id="folderList"></div>
+          <div class="placeholder" id="foldersEmpty" hidden>
+            <span class="placeholder-mark" aria-hidden="true">
+              <svg class="icon"><use href="#i-folder"></use></svg>
+            </span>
+            <h2>No favourite folders</h2>
+            <p>Add the folder where your books and papers live. You can reconnect it after a browser restart.</p>
+          </div>
+
+          <div class="folder-browse" id="folderBrowse" hidden>
+            <div class="folder-browse-head">
+              <button class="btn btn-ghost btn-small" id="folderBack">
+                <svg class="icon"><use href="#i-left"></use></svg>
+                All folders
+              </button>
+              <strong id="folderBrowseName">Folder</strong>
+              <button class="icon-btn" id="rescanFolder" title="Refresh folder" aria-label="Refresh folder">
+                <svg class="icon"><use href="#i-refresh"></use></svg>
+              </button>
+            </div>
+            <label class="search-field">
+              <svg class="icon"><use href="#i-search"></use></svg>
+              <input id="folderSearch" type="search" placeholder="Filter files in this folder" />
+            </label>
+            <div class="file-list" id="folderFiles"></div>
+            <div class="placeholder small" id="folderEmpty" hidden>
+              <h2>No readable files here</h2>
+              <p>Supported: PDF, DOCX, PPTX, MD, TXT, HTML, CSV, JSON and images.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="viewStats" data-view-panel="stats" hidden>
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">Habit</span>
+              <h1>Reading stats</h1>
+            </div>
+            <label class="goal-field">
+              <span>Daily goal</span>
+              <input id="goalInput" type="number" min="0" max="600" step="5" />
+              <span>min</span>
+            </label>
+          </div>
+          <div class="stat-cards" id="statCards"></div>
+          <div class="chart-card">
+            <div class="chart-head">
+              <h2>Last 14 days</h2>
+              <span id="chartTotal"></span>
+            </div>
+            <div class="chart" id="statsChart"></div>
+          </div>
+          <p class="hint">Time is counted while the reader is visible and you are active. No account, no upload.</p>
+        </section>
+      </main>
+
+      <footer class="bottom-bar">
+        <div class="bottom-loc">
+          <span id="bottomLabel">Nothing open</span>
+          <div class="mini-progress" aria-hidden="true"><i id="bottomProgress"></i></div>
+        </div>
+        <button class="note-btn" id="noteBtn">
+          <svg class="icon"><use href="#i-note"></use></svg>
+          <span>Note</span>
+        </button>
+      </footer>
+    </div>
+
+    <div class="popover" id="tocPop" hidden>
+      <div class="pop-head">
+        <strong>Contents</strong>
+        <button class="icon-btn" data-close-pop aria-label="Close contents"><svg class="icon"><use href="#i-x"></use></svg></button>
+      </div>
+      <div class="pop-body" id="tocList"></div>
+    </div>
+
+    <div class="popover find-pop" id="findPop" hidden>
+      <div class="pop-head">
+        <strong>Find in document</strong>
+        <button class="icon-btn" data-close-pop aria-label="Close find"><svg class="icon"><use href="#i-x"></use></svg></button>
+      </div>
+      <label class="search-field">
+        <svg class="icon"><use href="#i-search"></use></svg>
+        <input id="findInput" type="search" placeholder="Search this document" autocomplete="off" />
+      </label>
+      <div class="find-results" id="findResults"></div>
+    </div>
+
+    <div class="popover tts-pop" id="ttsPop" hidden>
+      <div class="pop-head">
+        <strong>Read aloud</strong>
+        <button class="icon-btn" data-close-pop aria-label="Close read aloud"><svg class="icon"><use href="#i-x"></use></svg></button>
+      </div>
+      <div class="tts-controls">
+        <button class="btn btn-primary btn-small" id="ttsPlay">
+          <svg class="icon"><use href="#i-play"></use></svg>
+          <span id="ttsPlayLabel">Read page</span>
+        </button>
+        <button class="icon-btn" id="ttsPause" title="Pause" aria-label="Pause"><svg class="icon"><use href="#i-pause"></use></svg></button>
+        <button class="icon-btn" id="ttsStop" title="Stop" aria-label="Stop"><svg class="icon"><use href="#i-stop"></use></svg></button>
+      </div>
+      <label class="field">
+        <span>Voice</span>
+        <select id="ttsVoice"></select>
+      </label>
+      <label class="field">
+        <span>Speed</span>
+        <select id="ttsRate">
+          <option value="0.8">0.8×</option>
+          <option value="1" selected>1×</option>
+          <option value="1.2">1.2×</option>
+          <option value="1.5">1.5×</option>
+          <option value="2">2×</option>
+        </select>
+      </label>
+      <p class="tts-status" id="ttsStatus">Ready. Uses the voices already installed in your browser.</p>
+    </div>
+
+    <div class="modal" id="settingsModal" hidden>
+      <div class="modal-card">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow">Preferences</span>
+            <h2>Reader settings</h2>
+          </div>
+          <button class="icon-btn" id="closeSettings" aria-label="Close settings"><svg class="icon"><use href="#i-x"></use></svg></button>
+        </div>
+        <div class="modal-body">
+          <label class="field">
+            <span>Theme</span>
+            <select id="setTheme">
+              <option value="paper">Paper</option>
+              <option value="sepia">Sepia</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
+          <label class="field range-field">
+            <span>Text size <output id="fontOut">18px</output></span>
+            <input id="setFont" type="range" min="14" max="26" step="1" />
+          </label>
+          <label class="field range-field">
+            <span>Line height <output id="lineOut">1.7</output></span>
+            <input id="setLine" type="range" min="1.3" max="2.2" step="0.1" />
+          </label>
+          <label class="field range-field">
+            <span>Auto-scroll speed <output id="speedOut">42</output></span>
+            <input id="setSpeed" type="range" min="10" max="120" step="2" />
+          </label>
+          <label class="toggle-row">
+            <span>
+              <strong>Keep offline copies</strong>
+              <small>Recently opened files are cached on this device.</small>
+            </span>
+            <input id="setOffline" type="checkbox" />
+          </label>
+          <label class="field">
+            <span>Offline cache limit (MB)</span>
+            <input id="setLimit" type="number" min="20" max="4096" step="10" />
+          </label>
+          <div class="storage-row">
+            <span id="storageUsed">Calculating…</span>
+            <button class="btn btn-ghost btn-small" id="clearCacheBtn">Clear cached files</button>
+          </div>
+          <div class="danger-row">
+            <div>
+              <strong>Erase local data</strong>
+              <small>Library, notes, highlights, folders and stats. This cannot be undone.</small>
+            </div>
+            <button class="btn btn-danger btn-small" id="eraseAllBtn">Erase</button>
+          </div>
+          <p class="fine-print">ReadYourBooks runs fully offline. No analytics, no accounts, no uploads.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="selection-bar" id="selectionBar" hidden>
+      <button class="swatch" data-color="yellow" title="Highlight yellow" aria-label="Highlight yellow"></button>
+      <button class="swatch" data-color="green" title="Highlight green" aria-label="Highlight green"></button>
+      <button class="swatch" data-color="blue" title="Highlight blue" aria-label="Highlight blue"></button>
+      <button class="swatch" data-color="pink" title="Highlight pink" aria-label="Highlight pink"></button>
+      <button class="swatch" data-color="purple" title="Highlight purple" aria-label="Highlight purple"></button>
+      <span class="sel-divider"></span>
+      <button class="sel-note" id="selectionNote">
+        <svg class="icon"><use href="#i-pencil"></use></svg>
+        Note
+      </button>
+    </div>
+
+    <aside class="note-drawer" id="noteDrawer" aria-hidden="true">
+      <div class="drawer-grip" id="drawerGrip" role="separator" aria-orientation="horizontal"></div>
+      <div class="drawer-head">
+        <div class="drawer-tabs" role="tablist">
+          <button class="drawer-tab active" data-note-tab="doc" role="tab" aria-selected="true">This document</button>
+          <button class="drawer-tab" data-note-tab="scratch" role="tab" aria-selected="false">Scratchpad</button>
+        </div>
+        <span class="save-state" id="noteState">Saved</span>
+        <button class="icon-btn" id="closeNoteDrawer" aria-label="Close notes"><svg class="icon"><use href="#i-x"></use></svg></button>
+      </div>
+      <div class="note-tools">
+        <button class="fmt-btn" data-md="bold" title="Bold">B</button>
+        <button class="fmt-btn italic" data-md="italic" title="Italic">I</button>
+        <button class="fmt-btn" data-md="heading" title="Heading">H</button>
+        <button class="fmt-btn" data-md="list" title="List">≡</button>
+        <button class="fmt-btn" data-md="quote" title="Quote">“</button>
+        <button class="fmt-btn" data-md="code" title="Code">&lt;/&gt;</button>
+        <button class="fmt-btn" data-md="stamp" title="Insert date">◷</button>
+        <button class="fmt-btn" data-md="page" title="Insert page link">p.</button>
+        <span class="grow"></span>
+        <button class="chip" id="notePreviewBtn">Preview</button>
+        <button class="icon-btn" id="exportNoteBtn" title="Export note" aria-label="Export note">
+          <svg class="icon"><use href="#i-download"></use></svg>
+        </button>
+      </div>
+      <div class="note-body">
+        <textarea id="noteText" placeholder="Write a note about this document…" spellcheck="true"></textarea>
+        <div class="note-preview" id="notePreview" hidden></div>
+      </div>
+      <div class="highlights-panel">
+        <div class="highlights-head">
+          <strong>Highlights</strong>
+          <span id="highlightCount">0</span>
+        </div>
+        <div class="highlight-list" id="highlightList"></div>
+      </div>
+    </aside>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <div class="drop-overlay" id="dropOverlay" hidden>
+      <div>
+        <svg class="icon"><use href="#i-book"></use></svg>
+        <strong>Drop to read</strong>
+        <span>Release a file or folder</span>
+      </div>
+    </div>
+    <div class="focus-ruler" id="focusRuler" aria-hidden="true"></div>
+
+    <input id="fileInput" type="file" accept=".pdf,.docx,.pptx,.md,.markdown,.html,.htm,.txt,.log,.csv,.tsv,.json,.png,.jpg,.jpeg,.gif,.webp,.avif,.bmp,.svg" hidden />
+    <input id="refileInput" type="file" accept=".pdf,.docx,.pptx,.md,.markdown,.html,.htm,.txt,.log,.csv,.tsv,.json,.png,.jpg,.jpeg,.gif,.webp,.avif,.bmp,.svg" hidden />
+
+    <script src="vendor/mammoth/mammoth.browser.min.js"></script>
+    <script src="vendor/fflate/fflate.js"></script>
+    <script type="module" src="sidepanel.js"></script>
+  </body>
+</html>
