@@ -1183,7 +1183,11 @@ async function writeStateToFile() {
 
     lastWrite = Date.now();
     lastWrittenUpdatedAt = state.updatedAt || 0;
-    renderOwn(state);
+    const openTabs = Object.values(state.tabs || {}).filter(
+      (tab) => tab.open && tab.domain !== "internal"
+    );
+    const freshTabs = freshScanTabs(openTabs, Date.now());
+    renderOwn(state, freshTabs, latestScanAt(freshTabs));
     return true;
   } catch (error) {
     setDbStatus("Write failed: " + (error.message || error), "error");

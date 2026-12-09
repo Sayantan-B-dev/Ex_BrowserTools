@@ -289,11 +289,11 @@ async function persist() {
   await ready;
   state.updatedAt = Date.now();
   state.own.lastTick = lastTick;
+  state.own.lastSync = Date.now();
   try {
     state.own.storageBytes = await chrome.storage.local.getBytesInUse(null);
   } catch {}
   await chrome.storage.local.set({ [STATE_KEY]: state });
-  state.own.lastSync = Date.now();
 }
 
 async function loadState() {
