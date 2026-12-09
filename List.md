@@ -4,3 +4,4 @@
 4. ReadIt - Read selected text aloud with an on-device Kokoro speech model
 5. LeadHarvest - Harvest Google Maps business leads into a clean, de-duplicated CSV/JSON export
 6. ReadYourBooks - Read PDF, Word, PowerPoint, text and image files in a side panel with local notes, highlights, folders and stats
+7. touchIt - Make every element on a page run away from your cursor, with adjustable chaos

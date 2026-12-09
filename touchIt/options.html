@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>touchIt settings</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="logo" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+        <div>
+          <h1>touchIt</h1>
+          <p class="sub">Make every element run away from your cursor.</p>
+        </div>
+      </header>
+
+      <section class="card">
+        <div class="row">
+          <label for="repulsion">Repulsion</label>
+          <output id="value" for="repulsion">55</output>
+        </div>
+        <input id="repulsion" type="range" min="0" max="100" step="1" />
+        <p class="hint" id="human">Playful</p>
+        <p class="hint">
+          0 means no push. Higher values throw elements further from the cursor.
+          Changes save automatically and apply to the page you already turned on.
+        </p>
+      </section>
+
+      <section class="card how">
+        <h2>How to play</h2>
+        <ol>
+          <li>Open any website.</li>
+          <li>Click the <strong>touchIt</strong> toolbar icon to turn it on. The badge shows <strong>ON</strong>.</li>
+          <li>Move the mouse. Everything dodges. Clicking and selecting stop working.</li>
+          <li>Click the icon again — or reload the page — to put the site back to normal.</li>
+        </ol>
+      </section>
+
+      <div class="actions">
+        <button id="reset" type="button">Reset repulsion</button>
+        <span id="status" class="status"></span>
+      </div>
+    </main>
+
+    <script src="options.js"></script>
+  </body>
+</html>

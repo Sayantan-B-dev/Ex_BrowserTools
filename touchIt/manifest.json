@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "touchIt",
+  "version": "0.1.0",
+  "description": "A silly switch that makes every element on the page dodge your cursor. Click the toolbar icon to turn the chaos on or off.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "touchIt — click to toggle cursor repulsion"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "minimum_chrome_version": "116"
+}
