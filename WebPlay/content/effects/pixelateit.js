@@ -26,7 +26,7 @@
       };
 
       ctx.addStyle([
-        ".webplay-pixel-canvas { image-rendering: pixelated; }",
+        ".webplay-pixel-canvas { position: absolute; pointer-events: none; z-index: 2147483000; image-rendering: pixelated; }",
         "#webplay-pixel-grid {",
         "  position: fixed; inset: 0; pointer-events: none;",
         "  z-index: 2147483645; mix-blend-mode: overlay; opacity: 0.5;",

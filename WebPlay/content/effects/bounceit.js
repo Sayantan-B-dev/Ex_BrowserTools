@@ -68,6 +68,13 @@
           if (style.visibility === "hidden" || style.display === "none" || style.opacity === "0") {
             continue;
           }
+          if (style.display === "contents" || style.display === "table-column" || style.display === "table-column-group") {
+            continue;
+          }
+          const replaced =
+            tag === "IMG" || tag === "VIDEO" || tag === "CANVAS" ||
+            tag === "IFRAME" || tag === "INPUT" || tag === "BUTTON" || tag === "SELECT";
+          if (style.display === "inline" && !replaced) continue;
 
           list.push(el);
         }
