@@ -45,6 +45,31 @@ globalThis.WEBPLAY_EFFECTS = [
         hint: "How much energy a piece keeps when it hits the floor."
       }
     ]
+  },
+  {
+    id: "discomode",
+    name: "discoMode",
+    emoji: "🪩",
+    accent: "#a855f7",
+    blurb: "Hue pulses, beat flashes and falling emoji bursts.",
+    defaults: { intensity: 60, audio: false },
+    controls: [
+      {
+        key: "intensity",
+        label: "Intensity",
+        type: "range",
+        min: 0,
+        max: 100,
+        step: 1,
+        hint: "Higher values speed up the beat and rain more emoji."
+      },
+      {
+        key: "audio",
+        label: "Sound",
+        type: "toggle",
+        hint: "Opt-in synthesised beat. Silent by default."
+      }
+    ]
   }
 ];
 
