@@ -125,6 +125,31 @@ globalThis.WEBPLAY_EFFECTS = [
         hint: "How big your pet is, in pixels."
       }
     ]
+  },
+  {
+    id: "ecomode",
+    name: "ecoMode",
+    emoji: "🌿",
+    accent: "#4ade80",
+    blurb: "Retro green CRT scanlines and a fake CO₂ counter.",
+    defaults: { intensity: 55, audio: false },
+    controls: [
+      {
+        key: "intensity",
+        label: "Intensity",
+        type: "range",
+        min: 0,
+        max: 100,
+        step: 1,
+        hint: "Controls tint, scanlines, flicker and how fast the counter climbs."
+      },
+      {
+        key: "audio",
+        label: "Hum",
+        type: "toggle",
+        hint: "Opt-in CRT hum. Silent by default."
+      }
+    ]
   }
 ];
 
