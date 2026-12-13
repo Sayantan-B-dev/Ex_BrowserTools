@@ -95,6 +95,36 @@ globalThis.WEBPLAY_EFFECTS = [
         hint: "Overlay a subtle pixel grid on the whole page."
       }
     ]
+  },
+  {
+    id: "petit",
+    name: "petIt",
+    emoji: "🐱",
+    accent: "#34d399",
+    blurb: "A little pixel pet that explores the page and loves clicks.",
+    defaults: { pet: "cat", size: 56 },
+    controls: [
+      {
+        key: "pet",
+        label: "Pet",
+        type: "select",
+        options: [
+          { value: "cat", label: "Cat" },
+          { value: "dog", label: "Dog" },
+          { value: "dragon", label: "Dragon" },
+          { value: "ghost", label: "Ghost" }
+        ]
+      },
+      {
+        key: "size",
+        label: "Size",
+        type: "range",
+        min: 32,
+        max: 96,
+        step: 4,
+        hint: "How big your pet is, in pixels."
+      }
+    ]
   }
 ];
 
