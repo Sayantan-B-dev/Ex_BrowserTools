@@ -70,6 +70,31 @@ globalThis.WEBPLAY_EFFECTS = [
         hint: "Opt-in synthesised beat. Silent by default."
       }
     ]
+  },
+  {
+    id: "pixelateit",
+    name: "pixelateIt",
+    emoji: "👾",
+    accent: "#22d3ee",
+    blurb: "Chunky pixels over every image and video.",
+    defaults: { pixelSize: 40, grid: true },
+    controls: [
+      {
+        key: "pixelSize",
+        label: "Pixel size",
+        type: "range",
+        min: 6,
+        max: 80,
+        step: 2,
+        hint: "Bigger blocks mean a chunkier, more 8-bit look."
+      },
+      {
+        key: "grid",
+        label: "Pixel grid",
+        type: "toggle",
+        hint: "Overlay a subtle pixel grid on the whole page."
+      }
+    ]
   }
 ];
 
