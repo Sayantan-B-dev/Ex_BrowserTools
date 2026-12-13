@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WebPlay</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main>
+      <header class="top">
+        <div class="brand">
+          <div class="logo" aria-hidden="true">🎮</div>
+          <div>
+            <h1>WebPlay</h1>
+            <p class="sub">Pick one toy for this tab</p>
+          </div>
+        </div>
+        <button id="power" class="power" type="button" title="Turn off">⏻</button>
+      </header>
+
+      <label class="pick">
+        <span>Effect</span>
+        <select id="effect"></select>
+      </label>
+
+      <section class="card">
+        <div class="card-head">
+          <span id="emoji" class="emoji">🫧</span>
+          <div>
+            <h2 id="name">touchIt</h2>
+            <p id="blurb" class="blurb"></p>
+          </div>
+        </div>
+        <div id="controls" class="controls"></div>
+      </section>
+
+      <p id="status" class="status">Loaded</p>
+    </main>
+
+    <script src="../shared/effects.js"></script>
+    <script src="../shared/ui.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

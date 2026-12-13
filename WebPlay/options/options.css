@@ -1,0 +1,33 @@
+body {
+  width: auto;
+  min-height: 100vh;
+}
+
+main.wide {
+  width: min(1100px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 44px 0 64px;
+}
+
+main.wide .top {
+  margin-bottom: 24px;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 18px;
+}
+
+.feature {
+  display: flex;
+  flex-direction: column;
+}
+
+.feature .card-head {
+  margin-bottom: 16px;
+}
+
+.feature .controls {
+  gap: 16px;
+}

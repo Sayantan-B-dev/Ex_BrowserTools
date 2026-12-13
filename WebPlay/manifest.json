@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "WebPlay",
+  "version": "1.0.0",
+  "description": "A playground of page effects: dodge your cursor, drop the page under gravity, go disco, pixelate, adopt a pet and go retro green.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "WebPlay — pick a toy",
+    "default_popup": "popup/popup.html"
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
+  "minimum_chrome_version": "116"
+}
