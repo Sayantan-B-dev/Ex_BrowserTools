@@ -43,8 +43,8 @@
       function smallSize(rect) {
         const b = block();
         return {
-          w: Math.max(1, Math.round(rect.width / b)),
-          h: Math.max(1, Math.round(rect.height / b))
+          w: Math.min(1024, Math.max(1, Math.round(rect.width / b))),
+          h: Math.min(1024, Math.max(1, Math.round(rect.height / b)))
         };
       }
 
