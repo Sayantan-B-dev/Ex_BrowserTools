@@ -1,3 +1,4 @@
 [x] ReadIt: punctuation-friendly chunks with no five-word chopping, plus dynamic words/characters per chunk and punctuation pauses from the popup. UX: Reading rhythm sliders show live values and a one-click reset.
 [x] CollectIt: images open in a new tab from a small redirect button, whole UI has a persistent light/dark toggle, links select with a row highlight instead of checkbox ticks, and typography/controls are larger and clearer.
 [x] touchIt: toolbar switch that makes every element dodge the cursor, with a live Repulsion slider (0-100), per-tab in-memory state, and a clean reset on reload.
+[x] WebPlay: renamed touchIt into a multi-effect playground with a radio-style popup picker and options page. Effects: touchIt repulsion, bounceIt gravity, discoMode party, pixelateIt media, petIt companion and ecoMode CRT. Effects self-register so new toys are one file plus one metadata row.
