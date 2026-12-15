@@ -6,9 +6,30 @@
   const EASE = 0.2;
   const MAX_TARGETS = 450;
   const MAX_SCAN = 6000;
+  // Page-framing containers (sections, main, sidebars, full-width bands)
+  // stay put; only the smaller contents inside them dodge the cursor.
+  const LANDMARKS = new Set(["SECTION", "MAIN", "HEADER", "FOOTER", "NAV", "ASIDE"]);
 
   function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
+  }
+
+  function isHugeContainer(el, rect) {
+    const vw = window.innerWidth || 1;
+    const vh = window.innerHeight || 1;
+    const wf = rect.width / vw;
+    const hf = rect.height / vh;
+    const af = wf * hf;
+
+    if (af >= 0.28) return true;
+    if (wf >= 0.55 && hf >= 0.35) return true;
+    if (wf >= 0.85 && hf >= 0.18) return true;
+    if (hf >= 0.85 && wf >= 0.3) return true;
+    if (LANDMARKS.has(el.tagName) && (wf >= 0.5 || hf >= 0.5 || af >= 0.12)) return true;
+    // A wrapper holding lots of contents is a container, even when its
+    // own box is not huge (e.g. an inbox sidebar full of rows).
+    if (af >= 0.06 && el.getElementsByTagName("*").length >= 12) return true;
+    return false;
   }
 
   WebPlay.registerEffect({
@@ -55,6 +76,7 @@
           if (rect.width < 10 || rect.height < 10) continue;
           if (rect.bottom < -80 || rect.top > window.innerHeight + 80) continue;
           if (rect.right < -80 || rect.left > window.innerWidth + 80) continue;
+          if (isHugeContainer(el, rect)) continue;
 
           const style = getComputedStyle(el);
           if (style.visibility === "hidden" || style.display === "none" || style.opacity === "0") {

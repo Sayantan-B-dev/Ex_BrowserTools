@@ -4,7 +4,7 @@ globalThis.WEBPLAY_EFFECTS = [
     name: "touchIt",
     emoji: "🫧",
     accent: "#ff2d55",
-    blurb: "Every element dodges your cursor.",
+    blurb: "Small elements dodge your cursor; big page sections stay put.",
     defaults: { repulsion: 55 },
     controls: [
       {

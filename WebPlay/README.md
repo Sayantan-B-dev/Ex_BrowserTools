@@ -8,7 +8,7 @@ restores it.
 
 | Effect | Emoji | What it does |
 | --- | --- | --- |
-| touchIt | 🫧 | Every element dodges your cursor. |
+| touchIt | 🫧 | Small elements dodge your cursor; big page sections stay put. |
 | bounceIt | 🏀 | Gravity drops the page; click elements to kick them back up. |
 | discoMode | 🪩 | Hue pulses, beat flashes and emoji bursts. |
 | pixelateIt | 👾 | Turns images and video into chunky pixels. |
