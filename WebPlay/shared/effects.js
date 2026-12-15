@@ -83,10 +83,10 @@ globalThis.WEBPLAY_EFFECTS = [
         key: "pixelSize",
         label: "Pixel size",
         type: "range",
-        min: 6,
+        min: 0,
         max: 80,
         step: 2,
-        hint: "Bigger blocks mean a chunkier, more 8-bit look."
+        hint: "Bigger blocks mean a chunkier, more 8-bit look. 0 is the original resolution."
       },
       {
         key: "grid",

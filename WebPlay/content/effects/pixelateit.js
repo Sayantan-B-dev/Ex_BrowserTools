@@ -8,6 +8,11 @@
     return Math.min(max, Math.max(min, value));
   }
 
+  function readPixelSize(value) {
+    const n = Number(value);
+    return clamp(Number.isFinite(n) ? n : 40, 0, 120);
+  }
+
   WebPlay.registerEffect({
     id: "pixelateit",
 
@@ -15,7 +20,7 @@
       const doc = ctx.document;
       const state = {
         active: true,
-        pixelSize: clamp(Number(ctx.settings.pixelSize) || 40, 6, 120),
+        pixelSize: readPixelSize(ctx.settings.pixelSize),
         grid: Boolean(ctx.settings.grid),
         targets: [],
         frame: 0,
@@ -37,14 +42,15 @@
       ].join("\n"));
 
       function block() {
-        return clamp(state.pixelSize, 6, 120);
+        return clamp(state.pixelSize, 0, 120);
       }
 
       function smallSize(rect) {
         const b = block();
+        const divisor = b > 0 ? b : 1;
         return {
-          w: Math.min(1024, Math.max(1, Math.round(rect.width / b))),
-          h: Math.min(1024, Math.max(1, Math.round(rect.height / b)))
+          w: Math.min(1024, Math.max(1, Math.round(rect.width / divisor))),
+          h: Math.min(1024, Math.max(1, Math.round(rect.height / divisor)))
         };
       }
 
@@ -98,7 +104,7 @@
           state.gridEl.id = "webplay-pixel-grid";
           doc.documentElement.appendChild(state.gridEl);
         }
-        const size = block() + "px";
+        const size = Math.max(block(), 1) + "px";
         state.gridEl.style.backgroundSize = size + " " + size;
       }
 
@@ -223,7 +229,7 @@
     onSettings(ctx, settings) {
       const state = ctx._state;
       if (!state) return;
-      state.pixelSize = clamp(Number(settings.pixelSize) || 40, 6, 120);
+      state.pixelSize = readPixelSize(settings.pixelSize);
       state.grid = Boolean(settings.grid);
       if (state.active && ctx._rebuild) ctx._rebuild();
     }
