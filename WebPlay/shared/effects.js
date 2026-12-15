@@ -131,8 +131,8 @@ globalThis.WEBPLAY_EFFECTS = [
     name: "ecoMode",
     emoji: "🌿",
     accent: "#4ade80",
-    blurb: "Retro green CRT scanlines and a fake CO₂ counter.",
-    defaults: { intensity: 55, audio: false },
+    blurb: "Retro green CRT scanlines and a live page-stats dashboard.",
+    defaults: { intensity: 55, scanlines: 55, tint: 45, flicker: true, dashboard: true, refresh: 1500, live: true, audio: false },
     controls: [
       {
         key: "intensity",
@@ -141,7 +141,52 @@ globalThis.WEBPLAY_EFFECTS = [
         min: 0,
         max: 100,
         step: 1,
-        hint: "Controls tint, scanlines, flicker and how fast the counter climbs."
+        hint: "Overall CRT strength and how fast the CO₂ counter climbs."
+      },
+      {
+        key: "scanlines",
+        label: "Scanlines",
+        type: "range",
+        min: 0,
+        max: 100,
+        step: 1,
+        hint: "How dark the horizontal CRT lines are. 0 hides them."
+      },
+      {
+        key: "tint",
+        label: "Green tint",
+        type: "range",
+        min: 0,
+        max: 100,
+        step: 1,
+        hint: "How strong the green wash over the page is."
+      },
+      {
+        key: "flicker",
+        label: "Flicker",
+        type: "toggle",
+        hint: "The subtle CRT brightness flicker."
+      },
+      {
+        key: "dashboard",
+        label: "Full dashboard",
+        type: "toggle",
+        hint: "Show the full stats panel on the right. Off keeps just the CO₂ counter."
+      },
+      {
+        key: "refresh",
+        label: "Stats refresh (ms)",
+        type: "range",
+        min: 500,
+        max: 5000,
+        step: 500,
+        hint: "How often the dashboard rescans the page text and DOM."
+      },
+      {
+        key: "live",
+        label: "Watch page changes",
+        type: "toggle",
+        hint: "Rescan sooner whenever the page content changes."
       },
       {
         key: "audio",

@@ -13,7 +13,7 @@ restores it.
 | discoMode | 🪩 | Whole-screen random strobes, confetti bursts and emoji flying in from every direction. |
 | pixelateIt | 👾 | Turns images and video into chunky pixels. |
 | petIt | 🐱 | A little pixel pet that explores the page and reacts to you. |
-| ecoMode | 🌿 | Retro green CRT scanlines, flicker and a fake CO₂ counter. |
+| ecoMode | 🌿 | Retro green CRT scanlines, flicker, a CO₂ counter and a live page-stats dashboard. |
 
 ## Requirements
 
