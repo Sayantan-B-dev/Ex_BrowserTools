@@ -25,7 +25,8 @@
         targetSet: new Set(),
         frame: 0,
         last: 0,
-        scrollQueued: false
+        scrollQueued: false,
+        drag: null
       };
 
       function gravitySpeed() {
@@ -36,10 +37,24 @@
         return (state.bounciness / 100) * 0.86;
       }
 
-      function computeFloor(target) {
+      function computeBounds(target) {
         const rect = target.el.getBoundingClientRect();
+        const originalLeft = rect.left - target.tx;
         const originalTop = rect.top - target.ty;
-        target.floor = Math.max(0, window.innerHeight - originalTop - rect.height);
+        target.minTx = -originalLeft;
+        target.maxTx = Math.max(target.minTx, window.innerWidth - originalLeft - rect.width);
+        target.minTy = -originalTop;
+        target.maxTy = Math.max(target.minTy, window.innerHeight - originalTop - rect.height);
+        target.tx = clamp(target.tx, target.minTx, target.maxTx);
+        target.ty = clamp(target.ty, target.minTy, target.maxTy);
+      }
+
+      function restitution() {
+        return clamp(bounceFactor() * ctx.helpers.rand(0.78, 1.12), 0.05, 0.95);
+      }
+
+      function scatter(target, power) {
+        target.vx = clamp(target.vx + ctx.helpers.rand(-power, power), -950, 950);
       }
 
       function buildTargets() {
@@ -89,12 +104,17 @@
         for (const el of chosen) {
           const target = {
             el: el,
+            tx: 0,
             ty: 0,
-            vy: ctx.helpers.rand(20, 120),
-            floor: 0,
-            resting: false
+            vx: ctx.helpers.rand(-150, 150),
+            vy: ctx.helpers.rand(20, 140),
+            minTx: 0,
+            maxTx: 0,
+            minTy: 0,
+            maxTy: 0,
+            dragging: false
           };
-          computeFloor(target);
+          computeBounds(target);
           state.targets.push(target);
           state.targetSet.add(el);
         }
@@ -114,28 +134,42 @@
         const dt = state.last ? Math.min((now - state.last) / 1000, 0.05) : 0.016;
         state.last = now;
         const g = gravitySpeed();
-        const bounce = bounceFactor();
 
         for (const target of state.targets) {
-          if (target.resting) {
-            if (target.ty !== target.floor) target.el.style.translate = "0px " + target.floor.toFixed(1) + "px";
-            continue;
-          }
+          if (target.dragging) continue;
 
           target.vy += g * dt;
+          target.vx *= 1 - 0.1 * dt;
+          target.tx += target.vx * dt;
           target.ty += target.vy * dt;
 
-          if (target.ty >= target.floor) {
-            target.ty = target.floor;
-            if (Math.abs(target.vy) < 70) {
-              target.vy = 0;
-              target.resting = true;
-            } else {
-              target.vy = -target.vy * bounce;
+          if (target.tx <= target.minTx) {
+            target.tx = target.minTx;
+            target.vx = Math.abs(target.vx) * restitution();
+            target.vy += ctx.helpers.rand(-150, 150);
+          } else if (target.tx >= target.maxTx) {
+            target.tx = target.maxTx;
+            target.vx = -Math.abs(target.vx) * restitution();
+            target.vy += ctx.helpers.rand(-150, 150);
+          }
+
+          if (target.ty <= target.minTy) {
+            target.ty = target.minTy;
+            target.vy = Math.abs(target.vy) * restitution();
+            scatter(target, 280);
+          } else if (target.ty >= target.maxTy) {
+            target.ty = target.maxTy;
+            target.vy = -Math.abs(target.vy) * restitution();
+            // Hit the floor, then scatter off in a random direction
+            // instead of settling and stacking up along the bottom.
+            scatter(target, 560);
+            if (Math.abs(target.vy) < 160) {
+              target.vy = -ctx.helpers.rand(180, 520);
             }
           }
 
-          target.el.style.translate = "0px " + target.ty.toFixed(1) + "px";
+          target.el.style.translate =
+            target.tx.toFixed(1) + "px " + target.ty.toFixed(1) + "px";
         }
 
         start();
@@ -151,14 +185,71 @@
       }
 
       function onPointerDown(event) {
+        if (state.drag) return;
         const el = findTarget(event.target);
         if (!el) return;
         const target = state.targets.find((item) => item.el === el);
         if (!target) return;
         event.preventDefault();
         event.stopPropagation();
-        target.resting = false;
-        target.vy = -(760 + ctx.helpers.rand(0, 520));
+
+        const rect = el.getBoundingClientRect();
+        target.dragging = true;
+        target.vx = 0;
+        target.vy = 0;
+        state.drag = {
+          target: target,
+          pointerId: event.pointerId,
+          offsetX: event.clientX - rect.left,
+          offsetY: event.clientY - rect.top,
+          originalLeft: rect.left - target.tx,
+          originalTop: rect.top - target.ty,
+          lastX: event.clientX,
+          lastY: event.clientY,
+          lastT: performance.now(),
+          throwVx: 0,
+          throwVy: 0
+        };
+        try {
+          doc.documentElement.setPointerCapture?.(event.pointerId);
+        } catch {}
+      }
+
+      function onPointerMove(event) {
+        const drag = state.drag;
+        if (!drag || event.pointerId !== drag.pointerId) return;
+        event.preventDefault();
+        const target = drag.target;
+
+        const now = performance.now();
+        const dt = (now - drag.lastT) / 1000;
+        if (dt > 0.001) {
+          drag.throwVx = drag.throwVx * 0.65 + ((event.clientX - drag.lastX) / dt) * 0.35;
+          drag.throwVy = drag.throwVy * 0.65 + ((event.clientY - drag.lastY) / dt) * 0.35;
+          drag.lastX = event.clientX;
+          drag.lastY = event.clientY;
+          drag.lastT = now;
+        }
+
+        target.tx = clamp(event.clientX - drag.offsetX - drag.originalLeft, target.minTx, target.maxTx);
+        target.ty = clamp(event.clientY - drag.offsetY - drag.originalTop, target.minTy, target.maxTy);
+        target.el.style.translate = target.tx.toFixed(1) + "px " + target.ty.toFixed(1) + "px";
+      }
+
+      function onPointerUp(event) {
+        const drag = state.drag;
+        if (!drag || event.pointerId !== drag.pointerId) return;
+        const target = drag.target;
+        state.drag = null;
+        target.dragging = false;
+
+        target.vx = clamp(drag.throwVx + ctx.helpers.rand(-120, 120), -1400, 1400);
+        target.vy = clamp(drag.throwVy, -1400, 1400);
+        if (Math.hypot(target.vx, target.vy) < 80) {
+          // A plain click (no throw) still kicks the piece back up.
+          target.vx = ctx.helpers.rand(-420, 420);
+          target.vy = -ctx.helpers.rand(420, 940);
+        }
       }
 
       function onViewportChange() {
@@ -167,28 +258,41 @@
         requestAnimationFrame(() => {
           state.scrollQueued = false;
           if (!state.active) return;
-          for (const target of state.targets) computeFloor(target);
+          for (const target of state.targets) {
+            computeBounds(target);
+            if (!target.dragging) {
+              target.el.style.translate =
+                target.tx.toFixed(1) + "px " + target.ty.toFixed(1) + "px";
+            }
+          }
         });
       }
 
       ctx.addStyle([
-        "html.webplay-active body * { cursor: grab !important; }",
+        "html.webplay-active body * { cursor: grab !important; touch-action: none !important; }",
         "html.webplay-active body *:active { cursor: grabbing !important; }"
       ].join("\n"));
 
       buildTargets();
 
       doc.addEventListener("pointerdown", onPointerDown, true);
+      window.addEventListener("pointermove", onPointerMove, { passive: false });
+      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointercancel", onPointerUp);
       window.addEventListener("scroll", onViewportChange, { passive: true });
       window.addEventListener("resize", onViewportChange);
 
       ctx.onCleanup(() => {
         state.active = false;
+        state.drag = null;
         if (state.frame) {
           cancelAnimationFrame(state.frame);
           state.frame = 0;
         }
         doc.removeEventListener("pointerdown", onPointerDown, true);
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerUp);
+        window.removeEventListener("pointercancel", onPointerUp);
         window.removeEventListener("scroll", onViewportChange);
         window.removeEventListener("resize", onViewportChange);
         for (const target of state.targets) target.el.style.translate = "";
@@ -204,7 +308,10 @@
       if (!state) return;
       state.gravity = clamp(Number(settings.gravity) || 0, 0, 100);
       state.bounciness = clamp(Number(settings.bounciness) || 0, 0, 100);
-      for (const target of state.targets) target.resting = false;
+      for (const target of state.targets) {
+        target.vx = clamp(target.vx + ctx.helpers.rand(-320, 320), -950, 950);
+        if (Math.abs(target.vy) < 60) target.vy -= ctx.helpers.rand(120, 360);
+      }
     }
   });
 })();

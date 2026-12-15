@@ -9,7 +9,7 @@ restores it.
 | Effect | Emoji | What it does |
 | --- | --- | --- |
 | touchIt | 🫧 | Small elements dodge your cursor; big page sections stay put. |
-| bounceIt | 🏀 | Gravity drops the page; click elements to kick them back up. |
+| bounceIt | 🏀 | Gravity drops the page; pieces scatter and bounce off every edge. Grab and throw any piece. |
 | discoMode | 🪩 | Hue pulses, beat flashes and emoji bursts. |
 | pixelateIt | 👾 | Turns images and video into chunky pixels. |
 | petIt | 🐱 | A little pixel pet that explores the page and reacts to you. |

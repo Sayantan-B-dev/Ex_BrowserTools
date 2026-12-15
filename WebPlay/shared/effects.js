@@ -23,7 +23,7 @@ globalThis.WEBPLAY_EFFECTS = [
     name: "bounceIt",
     emoji: "🏀",
     accent: "#f59e0b",
-    blurb: "Gravity drops the page. Click a piece to kick it back up.",
+    blurb: "Gravity drops the page, pieces scatter and bounce off every edge. Grab any piece and throw it.",
     defaults: { gravity: 55, bounciness: 45 },
     controls: [
       {
