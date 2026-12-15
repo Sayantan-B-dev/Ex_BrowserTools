@@ -51,7 +51,7 @@ globalThis.WEBPLAY_EFFECTS = [
     name: "discoMode",
     emoji: "🪩",
     accent: "#a855f7",
-    blurb: "Hue pulses, beat flashes and falling emoji bursts.",
+    blurb: "Whole-screen random strobes, confetti bursts and emoji flying in from every direction.",
     defaults: { intensity: 60, audio: false },
     controls: [
       {
@@ -61,7 +61,7 @@ globalThis.WEBPLAY_EFFECTS = [
         min: 0,
         max: 100,
         step: 1,
-        hint: "Higher values speed up the beat and rain more emoji."
+        hint: "Higher values speed up the beat, flash harder and throw more emoji and confetti."
       },
       {
         key: "audio",

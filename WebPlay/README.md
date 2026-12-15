@@ -10,7 +10,7 @@ restores it.
 | --- | --- | --- |
 | touchIt | 🫧 | Small elements dodge your cursor; big page sections stay put. |
 | bounceIt | 🏀 | Gravity drops the page; pieces scatter and bounce off every edge. Grab and throw any piece. |
-| discoMode | 🪩 | Hue pulses, beat flashes and emoji bursts. |
+| discoMode | 🪩 | Whole-screen random strobes, confetti bursts and emoji flying in from every direction. |
 | pixelateIt | 👾 | Turns images and video into chunky pixels. |
 | petIt | 🐱 | A little pixel pet that explores the page and reacts to you. |
 | ecoMode | 🌿 | Retro green CRT scanlines, flicker and a fake CO₂ counter. |
